@@ -18,7 +18,7 @@ Only `differ` pages are ever read in full. Without Python: compare `modified` da
 1. `pair`; lock the shared wiki (op `push`).
 2. `push-new` → copy each file to `<shared>/wiki/<relpath>` (create folders as needed), verbatim.
 3. `differ` → read both versions and reconcile: rule 2 (newer `modified` wins) and rule 3 (ask when it isn't obvious); write the resolution to the **shared** copy, superseded facts into `## History`, never dropped. That is an edit, attributed to whoever drives this session (rule 12).
-4. Still under the shared lock: add one catalog line per created page to `<shared>/index.md` (same style), and `<python> tools/wiki.py --root <shared> log push "<n> pushed, <m> created, <k> reconciled (<nickname>)"`.
+4. Still under the shared lock: add one catalog line per created page to `<shared>/index.md` (same style), run `<python> tools/wiki.py --root <shared> glossary` (it rewrites `glossary.md` only when a term changed), and `<python> tools/wiki.py --root <shared> log push "<n> pushed, <m> created, <k> reconciled (<nickname>)"`.
 5. Release the shared lock; log the same entry here: `log push "<n> pushed, <m> created, <k> reconciled"`.
 
 ## Pull (shared → this wiki)
@@ -30,7 +30,7 @@ Only `differ` pages are ever read in full. Without Python: compare `modified` da
    - copy `<shared>/schema/lock.md`, `lint.md`, `maintain.md`, `<shared>/personal-template/schema/sync.md` and every `.py` file in `<shared>/tools/` over the local copies (delete local `tools/*.py` files the shared wiki no longer has);
    - rebuild `AGENTS.md`: start from the template, refill its placeholders from your current frontmatter values (owner fields, `default_public`, `python`, `created`), carry over every section or rule you added that the template lacks, set `schema_version` to the template's. Show the user a short list of what changes and ask before writing it.
    - Pages keep their own `schema_version` until next edited.
-6. Release the lock; `log pull "<n> pulled, <m> created, <k> reconciled[, schema → X.Y.Z]"`. (At first run, the `init` entry covers this.)
+6. Run `glossary` (rewrites `glossary.md` only when a term changed). Release the lock; `log pull "<n> pulled, <m> created, <k> reconciled[, schema → X.Y.Z]"`. (At first run, the `init` entry covers this.)
 
 ## Sync — Pull, Ingest, Push
 Triggered by **"sync"**, run as one unit: **Pull** (with its schema propagation) → **Ingest** whatever durable knowledge this session produced and hasn't captured (nothing new → skip without comment) → **Push**. If Pull or Push hits a genuine conflict — the sides disagree and it isn't simply "newer wins" — **stop the sync there**: show each conflicting page one at a time, explain what's in tension, ask which side is right or how to merge. Once resolved, ask whether to continue from where it stopped — don't restart, don't silently resume. Report the sync complete only when every step ran clean.

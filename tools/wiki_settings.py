@@ -31,6 +31,9 @@ INDEX_SPLIT_LINES = 300   # lines before Maintain should split index.md per cate
 # Every log entry is a single line; anything longer belongs in a wiki page.
 LOG_LINE_MAX = 200
 
+# A glossary `definition:` is one short line; the page itself holds the details.
+DEFINITION_MAX = 120
+
 # A wiki.lock older than this is presumed abandoned (a crashed session) and may be taken over.
 LOCK_STALE_AFTER = dt.timedelta(hours=1)
 
@@ -53,6 +56,9 @@ CATEGORY_TYPES = {
 
 # The verbs allowed in log entries ("## [date] <verb> | title").
 LOG_OPS = {"ingest", "query", "lint", "init", "maintain", "push", "pull"}
+
+# The generated A–Z list of project terms, at the wiki root (see wiki_glossary.py).
+GLOSSARY_FILE = "glossary.md"
 
 # Files that operating systems and sync clients drop into folders. They are never sources.
 JUNK_FILES = {"desktop.ini", "thumbs.db", ".ds_store", ".gitkeep"}

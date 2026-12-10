@@ -114,6 +114,24 @@ def _scalar(value):
     return value
 
 
+def _split_inline_list(inner):
+    """Split the inside of '[a, "b, c", d]' at commas that aren't inside quotes."""
+    items, current, open_quote = [], [], None
+    for char in inner:
+        if open_quote:
+            if char == open_quote:
+                open_quote = None
+        elif char in "\"'":
+            open_quote = char
+        elif char == ",":
+            items.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    items.append("".join(current))
+    return [_scalar(item.strip()) for item in items if item.strip()]
+
+
 def parse_frontmatter(frontmatter_text):
     """Turn a frontmatter block into a dict (see the shapes described above)."""
     data, current_key = {}, None
@@ -129,8 +147,7 @@ def parse_frontmatter(frontmatter_text):
             if value == "":
                 data[current_key] = []  # a block list follows (or the value is empty)
             elif value.startswith("[") and value.endswith("]"):
-                inner = value[1:-1].strip()
-                data[current_key] = [_scalar(item.strip()) for item in inner.split(",")] if inner else []
+                data[current_key] = _split_inline_list(value[1:-1])
             else:
                 data[current_key] = _scalar(value)
             continue

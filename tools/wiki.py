@@ -11,6 +11,7 @@ that implements the command. Each wiki operation from the schema has its own fil
     scope                           wiki_lint.py       Lint       (schema/lint.md)
     log, recent, migrate-log        wiki_log.py        every write; the log/ timeline
     capture                         wiki_ingest.py     Ingest     (AGENTS.md, Operations)
+    glossary                        wiki_glossary.py   Ingest, Maintain — rebuilds glossary.md
     pair, news                      wiki_sync.py       Push / Pull / Fetch news (schema/sync.md)
     lock                            wiki_lock.py       every write (schema/lock.md)
 
@@ -33,6 +34,7 @@ from pathlib import Path
 
 # The modules live next to this file. Python adds this file's folder to its search path
 # when you run `python tools/wiki.py`, which is what makes these imports work from anywhere.
+import wiki_glossary
 import wiki_ingest
 import wiki_lint
 import wiki_lock
@@ -48,6 +50,7 @@ COMMAND_MODULES = [
     wiki_log,       # log, recent, migrate-log
     wiki_sync,      # pair, news
     wiki_ingest,    # capture
+    wiki_glossary,  # glossary
     wiki_lock,      # lock
 ]
 

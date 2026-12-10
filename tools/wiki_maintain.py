@@ -14,7 +14,9 @@ list of findings grouped by category:
     link-style    [[wikilinks]] in a markdown-link wiki, or the other way round
     orphans       pages nothing links to (summaries: nothing cites them either)
     index         long catalog lines, summaries or raw files listed, pages missing
-    log           a legacy log.md, multi-line or overlong log entries
+    glossary      term fields: missing definitions, duplicate terms, rename collisions,
+                  unexplained ambiguous names, a stale glossary.md (see wiki_glossary.py)
+    log        a legacy log.md, multi-line or overlong log entries
     size          pages above the size limits
     superseded    'superseded' wording above '## History' (a hint, to be reviewed)
     history       frontmatter `history:` lists past the cap
@@ -26,6 +28,7 @@ Usage:  wiki.py check [--full] [--strict]
 
 import re
 
+import wiki_glossary
 from wiki_common import Page, Wiki, find_secret, parse_frontmatter, plural, read_text
 from wiki_settings import (
     CATEGORY_TYPES,
@@ -45,7 +48,7 @@ from wiki_settings import (
 # The order categories are printed in: blocking problems first, judgment calls last.
 CATEGORY_ORDER = [
     "lock", "layout", "frontmatter", "naming", "sources", "broken-links", "link-style",
-    "orphans", "index", "log", "size", "superseded", "history", "secrets", "raw-only",
+    "orphans", "index", "glossary", "log", "size", "superseded", "history", "secrets", "raw-only",
 ]
 
 REQUIRED_FOLDERS = ["raw", "wiki/parties", "wiki/entities", "wiki/concepts",
@@ -93,6 +96,8 @@ def run_check(args):
     outgoing = _check_links(wiki, findings)
     _check_orphans(wiki, findings, outgoing)
     _check_index(wiki, findings, outgoing)
+    for message in wiki_glossary.problems(wiki):
+        findings.add("glossary", message)
     _check_log(wiki, findings)
     _check_secrets(wiki, findings)
 

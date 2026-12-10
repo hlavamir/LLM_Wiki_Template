@@ -9,6 +9,7 @@ Triggered by **"maintain"**. Scope: folder structure, frontmatter, naming, link 
    - **Oversized page** (`size`): split coherent sub-topics into their own pages (one thing = one page) and link them; condense an oversized `## History` to one line per fact — the full text is in raw/.
    - **History compaction** (`history`): fold the oldest entries into one `"YYYY-MM-DD..YYYY-MM-DD N edits (Name A, Name B)"`, keeping the newest 10.
    - **Index** (`index`): trim each line to one clause of at most 120 chars; remove summary and raw lines; add missing pages; past 300 lines split into `index/<category>.md` linked from `index.md`.
+   - **Glossary** (`glossary`): fix the term fields the finding names, then run `glossary`. A term on two pages → one thing = one page: merge them, or ask which one keeps the name. A name that is one page's term and another's alias, or an ambiguous old name, is a naming decision → ask the owner. Stale `glossary.md` → just run `glossary`.
    - **Log** (`log`): a legacy `log.md` → run `migrate-log` (one line per entry, monthly files, old file kept as `log/legacy-log.md`); multi-line entries in `log/` → move any detail missing from the linked page into that page, then cut the entry to one line.
    - **Orphans / missing pages:** link the page from where it belongs, or ask whether it should go; a concept mentioned on several pages without its own page → create it.
    - **Secrets** (`secrets`): show the user where (never the value) and ask; in `wiki/` replace the value with its location. raw/ is immutable, so a secret there means asking the user to remove or redact the raw file themselves.
@@ -16,6 +17,10 @@ Triggered by **"maintain"**. Scope: folder structure, frontmatter, naming, link 
    - **Raw without summary** (`raw-only`): ask whether to ingest it or leave it raw-only on purpose; record the answer so it isn't asked again.
 4. **Wiki wants grouping** by some axis (time, module, client)? File it as a task for the owner.
 5. **Finish:** `log maintain "<k> closed, <a> added, <w> waiting"`, release the lock, and report what was closed, what was added, and what waits on the user.
+
+## Adopting the glossary (1.3.0) in an existing wiki
+
+Nothing breaks without it: the term fields are optional. Once, at the first Maintain after the upgrade, ask the owner whether to tag the wiki's existing coined terms. If yes: propose candidates from `entities/` and `concepts/` titles and the words their pages use as names (a short list, a few at a time — not a sweep of every page), set `term`/`definition`/`aliases`/`coined` only on the ones the owner confirms, run `glossary`, and record the answer in `## Log` so it isn't asked again.
 
 ## Upgrading from 1.1.0
 

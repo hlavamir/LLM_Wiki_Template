@@ -1,5 +1,5 @@
 ---
-schema_version: "1.2.2"             # version of THIS schema (see Notes); stamped into each page's `schema_version` on every edit
+schema_version: "1.3.0"             # version of THIS schema (see Notes); stamped into each page's `schema_version` on every edit
 project: "{{PROJECT_NAME}}"        # set at first run
 mode: "{{solo|shared}}"             # set at first run — 'solo' (one person) or 'shared' (synced wiki for several people)
 owner_name: "{{FULL_NAME}}"         # solo mode only — 'Lastname Firstname'
@@ -28,7 +28,7 @@ This folder is an **LLM-maintained knowledge wiki** following Andrej Karpathy's 
 If the user pasted a GitHub URL to this template, or asked you to set up a wiki from it, in an empty folder (no `AGENTS.md` on disk — you fetched this file), they want a new wiki here. If you need their go-ahead to download, ask once in one plain sentence ("Shall I set up a new LLM wiki in this folder?"); then:
 
 1. **Get the files.** Preferred: `git clone --depth 1 <url> <temporary folder>` (add `--branch <branch>` for a `…/tree/<branch>` URL), copy everything except `README.md`, `LICENSE` and `.git` into this folder, delete the temporary clone. Without git: work out `owner`/`repo`/`branch` (no branch in the URL → `default_branch` from `https://api.github.com/repos/<o>/<r>`, falling back to `main`, then `master`) and download each file below from `https://raw.githubusercontent.com/<o>/<r>/<branch>/<path>` with a download command (`curl -fsSL -o <path> <url>`, `Invoke-WebRequest -OutFile`) — never by re-typing content:
-   `AGENTS.md`, `CLAUDE.md`, `schema/first-run.md`, `schema/lock.md`, `schema/lint.md`, `schema/maintain.md`, `schema/shared.md`, `tools/wiki.py`, `tools/wiki_settings.py`, `tools/wiki_common.py`, `tools/wiki_maintain.py`, `tools/wiki_lint.py`, `tools/wiki_log.py`, `tools/wiki_sync.py`, `tools/wiki_ingest.py`, `tools/wiki_lock.py`, `personal-template/AGENTS.md`, `personal-template/README.md`, `personal-template/schema/first-run.md`, `personal-template/schema/sync.md`
+   `AGENTS.md`, `CLAUDE.md`, `schema/first-run.md`, `schema/lock.md`, `schema/lint.md`, `schema/maintain.md`, `schema/shared.md`, `tools/wiki.py`, `tools/wiki_settings.py`, `tools/wiki_common.py`, `tools/wiki_maintain.py`, `tools/wiki_lint.py`, `tools/wiki_log.py`, `tools/wiki_sync.py`, `tools/wiki_ingest.py`, `tools/wiki_glossary.py`, `tools/wiki_lock.py`, `personal-template/AGENTS.md`, `personal-template/README.md`, `personal-template/schema/first-run.md`, `personal-template/schema/sync.md`
 2. **Start the wizard now, in this session.** Read `schema/first-run.md` and begin it — the user should not have to ask again or start a new session. Don't report the download beyond half a sentence ("Got the template — let's set up your wiki."). The wiki is a fresh instance, not a fork: no `.git`, `README.md` or `LICENSE`.
 
 ## First run
@@ -48,6 +48,7 @@ No scaffold yet (no `index.md` or `wiki/` next to this file)? Read `schema/first
 │   └── shared.md        #   shared mode only — notes for the shared half of a shared+personal pair
 ├── tools/               # mechanical helper: wiki.py (entry point) + one wiki_*.py per operation (see Tools)
 ├── index.md             # catalog of pages — browse it; search first
+├── glossary.md          # generated A–Z list of the project's own terms and their old names
 ├── log/YYYY-MM.md       # append-only one-line timeline, one file per month
 ├── wiki-maintenance.md  # structural backlog + changelog (Maintain)
 ├── raw/                 # immutable sources — read, never edited
@@ -91,6 +92,14 @@ Regroup `wiki/` by another axis (time, module, client) only when the domain clea
   ```
   Every content edit bumps `modified`, refreshes `schema_version` and appends a `history` entry (24-hour time, the editor's full name surname-first<!-- solo-only --> — always `owner_name` here; keeping it means the wiki can go shared later untouched<!-- /solo-only --><!-- shared-only --> — whoever's session writes, see rule 12<!-- /shared-only -->). Never rewrite or reorder past entries; the one exception is compaction: past 20 entries, Maintain folds the oldest into a single `"YYYY-MM-DD..YYYY-MM-DD N edits (Name A, Name B)"` entry. Pages that predate a field get no backfilled value — the next real edit adds it. If it's unclear how to split someone's name, ask.<!-- shared-only --> A page copied here verbatim by a Push keeps its `history` and `schema_version`; only a content change, including a reconciliation, is an edit.<!-- /shared-only -->
 - **Page shape — current state first.** After the frontmatter: `# Title`, then what is true *now* (what a query reads). Then, only when non-empty: `## Open questions` (remove items once answered) and `## History` — one line per superseded fact, e.g. `- 2026-07-14 → 2026-08-05: capture ran every frame; now on demand (src-slug)`. raw/ keeps the full old text, so History stays terse. Limits: about **8 KB above `## History`** (beyond that, split into linked sub-pages) and **4 KB of History** (beyond that, condense).
+- **Project terms.** A page about something the project named itself — a word that didn't exist before or means something special here (a feature's nickname, a label for a group of assets, a code word) — also carries:
+  ```yaml
+  term: "MockMOT"                    # the current name, written the way the project writes it
+  definition: "Fake drone detector used in capture tests"   # one line, at most 120 characters
+  aliases: ["Mock MOT", "fake MOT"]  # every earlier name or spelling — never removed
+  coined: "2026-07-13 (<raw-slug>)"  # when and where the name first appeared
+  ```
+  **Renamed** → the new name becomes `term:`, the old one moves to `aliases:`, and `## History` gets a line (`- 2026-07-13 → 2026-08-05: called "Mock MOT"; renamed MockMOT (src-slug)`). **Narrowed or split** → the same; when an old name now covers several pages, each keeps it in `aliases:` and says so in its `## History`. The file name never follows the term. General vocabulary (industry terms, product names) gets no `term:`; another name for an existing thing (an abbreviation like "QS") may go in `aliases:` alone. `glossary.md` is generated from these fields by `tools/wiki.py glossary` — never edit it by hand. (Obsidian reads `aliases:` natively: the page turns up under its old names in search and link suggestions.)
 - **Links** follow `link_style`: `wikilinks` → `[[slug]]` (Obsidian only); `markdown` → relative links with extension, `[Acme](../parties/acme.md)` (GitHub and Obsidian). Never mix; a style change is a Maintain task.
 - **Slugs:** lowercase, hyphenated, no spaces.<!-- shared-only --> Keep the same path for the same topic here and in every personal wiki — Push/Pull pair pages by identical relative path.<!-- /shared-only -->
 - **Citations:** cite the raw slug a claim comes from.<!-- shared-only --> A page synthesized from contributors' pages cites `synthesized_from:` (owner + page) in frontmatter instead of linking to their personal wikis.<!-- /shared-only -->
@@ -119,11 +128,12 @@ Regroup `wiki/` by another axis (time, module, client) only when the domain clea
 
 | Command | Use |
 |---|---|
-| `check [--full]` | Maintain's structural report: frontmatter, naming, broken links, link style, orphans, index, log, page sizes, history length, secrets |
+| `check [--full]` | Maintain's structural report: frontmatter, naming, broken links, link style, orphans, index, glossary, log, page sizes, history length, secrets |
 | `scope [--since D \| --all]` | Lint's work list: pages changed since the last lint and what to compare each with |
 | `log <op> "<title>" [--link L]` | Append one entry to `log/YYYY-MM.md` |
 | `recent [N]` | The last N log entries |
 | `news [--since D]` | Pages by `modified`, newest first, plus log entries since D |
+| `glossary` | Rebuild `glossary.md` from the pages' term fields and list any problems with them |
 | `capture --out raw/<slug>.md` | Write the current Claude Code session's transcript to raw/ (tool output omitted, secrets redacted) |
 | `lock acquire --op <op> --session <id>` / `lock release --session <id>` | The `wiki.lock` protocol; generate one random session id per conversation and reuse it |
 | `migrate-log` | One-time: turn a pre-1.2.0 multi-line `log.md` into `log/` files |
@@ -135,12 +145,12 @@ Don't customize `tools/` per wiki; improve the template's copy instead.
 ### Ingest (add a source)
 1. **Capture** to `raw/<slug>.md` without re-typing it. The current conversation: `capture --out raw/<slug>.md` in Claude Code; in other agents, their own transcript export; write it out by hand only as a last resort. A file: copy it, or convert it with a tool (pandoc, pdftotext, markitdown). A web page: save what you fetched. Note `*Captured: YYYY-MM-DD*` and, for external sources, the origin URL/path. Never edit a raw file afterward; check it for secrets (rule 7).
 2. **Summarize** to `wiki/summaries/<slug>.md`: context, key facts, decisions, resolution, open questions. Write it from what you already have — don't re-read a capture of the conversation you're in.
-3. **Update** the affected `parties/`, `entities/` and `concepts/` pages with targeted edits — new facts in the current-state part, superseded ones to `## History` — and cross-link per `link_style`.
-4. **Index** each new non-summary page with one line (see Navigation).
+3. **Update** the affected `parties/`, `entities/` and `concepts/` pages with targeted edits — new facts in the current-state part, superseded ones to `## History` — and cross-link per `link_style`. A source that coins, renames, narrows or splits a project term → set or update the page's term fields (Page conventions).
+4. **Index** each new non-summary page with one line (see Navigation). If any term field changed, run `glossary`.
 5. **Log** it: `log ingest "<title>" --link <summary link>`.
 
 ### Query (answer a question)
-1. **Search first:** grep the key terms across `wiki/` (`rg -il "<term>" wiki`) or use the configured search tool. Open `index.md` only to browse, or when search finds nothing.
+1. **Search first:** grep the key terms across `wiki/` (`rg -il "<term>" wiki`) or use the configured search tool. Open `index.md` only to browse, or when search finds nothing. A word that looks like project jargon, or one search can't find → `rg -i "<word>" glossary.md`: it maps every old name to the page that holds it now.
 2. Read the matching pages' current state. More than a handful of pages → delegate the reading (rule 11).
 3. Answer with citations to raw slugs.<!-- solo-only --> Code in `repo_path` (when not `none`) is a source you may read for the answer, never edit.<!-- /solo-only -->
 4. File durable answers back as a new or updated page (index line, `log query "<title>" --link <page>`).
@@ -152,12 +162,13 @@ Don't customize `tools/` per wiki; improve the template's copy instead.
 ## Navigation
 
 - **`index.md`** — catalog grouped by category, one line per page: `- <link> — <short clause>`, at most 120 characters. Summaries and raw files stay out (pages reach summaries through `sources:`, the log links them). Past 300 lines, Maintain splits it into `index/<category>.md` files linked from `index.md`.
+- **`glossary.md`** — generated by `glossary`, one line per term (`- <link> — <definition> · coined <date>`) and per old name (`- <old name> → <link>`), A–Z. Search it with `rg`; don't read it whole.
 - **`log/YYYY-MM.md`** — append-only, one line per entry: `## [YYYY-MM-DD] <ingest|query|lint|init|maintain<!-- shared-only -->|push<!-- /shared-only -->> | <title> → <link>`. Details live in the linked page, never in the log. Append with `tools/wiki.py log` (or a UTF-8 shell append); never read a log file whole — `recent` or `rg "^## \[2026-10" log` instead. `log/legacy-log.md`, if present, is a pre-1.2.0 archive: never read it in normal operation.
 - **`wiki-maintenance.md`** — Maintain's backlog: `## Open tasks` (found issues and owner instructions) and an append-only `## Log` of what was done.
 
 ## Notes
 
-- **Schema versioning** (semver): PATCH for wording, MINOR for additive changes, MAJOR for changes that make existing pages or workflows non-conforming. Bump `schema_version` on every change to this file or `schema/`; pages keep their old value until next edited, which shows what was written under which schema. History: `1.0.0` original; `1.1.0` shared mode, `history`, `schema_version`; `1.2.0` token budget — one-line monthly logs, short index without summaries, search-first Query, incremental Lint, `tools/wiki.py`, current-state-first pages with `## History`, history compaction, on-demand `schema/` modules; `1.2.1` `python:` treated as a hint with a fallback, `tools/` split into one file per operation; `1.2.2` plain-language setup wizard asking one question at a time (clickable where the agent supports it), started in the same session as the download. A wiki upgraded from 1.1.0 has `check` findings until Maintain migrates it (`schema/maintain.md`, "Upgrading").
+- **Schema versioning** (semver): PATCH for wording, MINOR for additive changes, MAJOR for changes that make existing pages or workflows non-conforming. Bump `schema_version` on every change to this file or `schema/`; pages keep their old value until next edited, which shows what was written under which schema. History: `1.0.0` original; `1.1.0` shared mode, `history`, `schema_version`; `1.2.0` token budget — one-line monthly logs, short index without summaries, search-first Query, incremental Lint, `tools/wiki.py`, current-state-first pages with `## History`, history compaction, on-demand `schema/` modules; `1.2.1` `python:` treated as a hint with a fallback, `tools/` split into one file per operation; `1.2.2` plain-language setup wizard asking one question at a time (clickable where the agent supports it), started in the same session as the download; `1.3.0` project-term glossary — optional `term`/`definition`/`aliases`/`coined` fields on the page a term names, a generated `glossary.md`, the `glossary` command (no migration needed). A wiki upgraded from 1.1.0 has `check` findings until Maintain migrates it (`schema/maintain.md`, "Upgrading").
 - Plain markdown: git-friendly, Obsidian-friendly with `link_style: wikilinks`.
 - Optional extras — `overview.md`/`synthesis.md`, graph colour tags, a `sensitive:` flag, scheduled ingest, a search tool or MCP server — only when the user asks. A search tool pays for itself past ~50 pages.
 - **`AGENTS.md` is the single source of truth**; most agents (Codex CLI, Gemini CLI, Aider, Zed, Devin, …) read it natively. Claude Code reads `CLAUDE.md`, a pointer whose `@AGENTS.md` import loads this file with the project instructions (no extra Read). For tools that expect another filename (`.cursor/rules/`, `.windsurfrules`, `.github/copilot-instructions.md`), add a similar pointer — never a copy.
