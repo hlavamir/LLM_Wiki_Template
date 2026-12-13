@@ -1,0 +1,84 @@
+$ wiki.py check --full   (exit 0)
+wiki check  root=<fixture>  pages=10  schema=1.3.4  link_style=markdown  mode=solo
+
+[frontmatter] 2
+  wiki/concepts/sent-letter.md: missing created
+  wiki/pitch-pls/pitch-client.md: type 'party' but folder implies 'entity' or 'concept'
+
+[broken-links] 2
+  wiki/entities/render-farm.md:13: render-farm.local.md — a *.local.md file, missing on every other machine
+  tasks/todo.md:4: ../wiki/concepts/old-spec.md
+
+[size] 1
+  wiki/concepts/nightly-batches.md: 3 KB above '## History' (max 2) — split or condense
+
+[secrets] 1
+  wiki/entities/render-farm.local.md:5: looks like a password-assignment (value not shown)
+
+6 issue(s) in 4 categories
+1 finding skipped by check_skip
+
+$ wiki.py scope --all   (exit 0)
+lint scope: ALL 10 pages (no previous lint, or --all)
+same-source: read in full and compare | links-to: check the linking lines' claims against that page | mentioned-by: check only the mentioning lines (--excerpts prints them).  Paths are under wiki/, no .md
+
+concepts/nightly-batches
+  links-to: entities/render-farm
+
+concepts/sent-letter
+  links-to: parties/acme
+
+entities/pitch-bot-changelog
+  links-to: pitch-pls/pitch-bot
+
+entities/release-v1.8.0
+  links-to: pitch-pls/pitch-bot
+
+entities/render-farm
+  same-source: parties/acme
+  mentioned-by: concepts/nightly-batches, models/model-x, pitch-pls/pitch-bot
+
+models/model-x
+  links-to: entities/render-farm
+  mentioned-by: pitch-pls/pitch-bot
+
+parties/acme
+  same-source: entities/render-farm
+  links-to: pitch-pls/pitch-bot
+  mentioned-by: concepts/sent-letter, pitch-pls/pitch-client
+
+pitch-pls/pitch-bot
+  same-source: pitch-pls/pitch-client, pitch-pls/pitch-deck
+  links-to: entities/render-farm, models/model-x
+  mentioned-by: entities/pitch-bot-changelog, entities/release-v1.8.0, parties/acme
+
+pitch-pls/pitch-client
+  same-source: pitch-pls/pitch-bot, pitch-pls/pitch-deck
+  links-to: parties/acme
+
+pitch-pls/pitch-deck
+  same-source: pitch-pls/pitch-bot, pitch-pls/pitch-client
+
+10 page(s) to read in full; 0 more to spot-check by their linking lines
+
+$ wiki.py scope --since 2026-12-05   (exit 0)
+lint scope since 2026-12-05: 4 changed page(s)
+same-source: read in full and compare | links-to: check the linking lines' claims against that page | mentioned-by: check only the mentioning lines (--excerpts prints them).  Paths are under wiki/, no .md
+
+entities/render-farm
+  same-source: parties/acme
+  mentioned-by: concepts/nightly-batches, models/model-x, pitch-pls/pitch-bot
+
+pitch-pls/pitch-bot
+  same-source: pitch-pls/pitch-client, pitch-pls/pitch-deck
+  links-to: entities/render-farm, models/model-x
+  mentioned-by: entities/pitch-bot-changelog, entities/release-v1.8.0, parties/acme
+
+pitch-pls/pitch-client
+  same-source: pitch-pls/pitch-bot, pitch-pls/pitch-deck
+  links-to: parties/acme
+
+pitch-pls/pitch-deck
+  same-source: pitch-pls/pitch-bot, pitch-pls/pitch-client
+
+5 page(s) to read in full; 4 more to spot-check by their linking lines

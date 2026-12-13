@@ -21,7 +21,8 @@ import re
 import sys
 from pathlib import Path
 
-from wiki_common import Wiki, die, plural, read_text, relative, today
+from wiki_common import (Wiki, WikiSettings, die, plural, read_schema_config, read_text,
+                         relative, today)
 from wiki_settings import DATE_RE, LOG_ENTRY_RE, LOG_LINE_MAX, LOG_OPS
 
 
@@ -31,7 +32,7 @@ from wiki_settings import DATE_RE, LOG_ENTRY_RE, LOG_LINE_MAX, LOG_OPS
 
 def register(subcommands):
     parser = subcommands.add_parser("log", help="append a one-line log entry")
-    parser.add_argument("op", help="|".join(sorted(LOG_OPS)))
+    parser.add_argument("op", help="|".join(sorted(LOG_OPS)) + " (plus the schema's `log_ops:`)")
     parser.add_argument("title")
     parser.add_argument("--link", help="link to the page holding the details, e.g. [[my-summary]]")
     parser.add_argument("--date", help="YYYY-MM-DD (default: today)")
@@ -58,8 +59,9 @@ def append_log(root, verb, title, link=None, date=None):
     Returns (path of the log file, the line written).
     """
     verb = verb.lower()
-    if verb not in LOG_OPS:
-        die(f"log op must be one of {sorted(LOG_OPS)}")
+    allowed = WikiSettings(read_schema_config(Path(root))).log_ops  # defaults + `log_ops:`
+    if verb not in allowed:
+        die(f"log op must be one of {sorted(allowed)} (more via `log_ops:` in the schema)")
     date = date or today()
     if not DATE_RE.match(date):
         die("date must be YYYY-MM-DD")

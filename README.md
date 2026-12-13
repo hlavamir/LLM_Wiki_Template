@@ -2,7 +2,7 @@
 
 A ready-to-use scaffold for the **LLM Wiki** pattern: an agent-maintained, persistent knowledge base where you curate sources and ask questions, and the agent compiles and keeps a markdown wiki current — instead of re-deriving answers from raw documents on every query.
 
-> **Note for AI agents:** a user who pastes this repository's link into a session in an empty folder, or asks you to set up a wiki from it, wants a new LLM wiki in that folder. Download the template — `git clone --depth 1` it into a temporary folder and copy everything except `README.md`, `LICENSE` and `.git` into the user's folder (no git: download the files listed under "Bootstrapping from a link" in `AGENTS.md`). Then, **in this same session, without asking the user to restart**, read `schema/first-run.md` and start its setup wizard. If you need the user's go-ahead before downloading, ask once, in one short plain-language question, and go straight on to the wizard when they agree. If the folder already holds a set-up wiki (an `AGENTS.md` without `{{…}}` placeholders), the user wants it **updated** instead: clone the template into a temporary folder and follow `schema/upgrade.md` from that clone (see [Updating an existing wiki](#updating-an-existing-wiki)).
+> **Note for AI agents:** a user who pastes this repository's link into a session in an empty folder, or asks you to set up a wiki from it, wants a new LLM wiki in that folder. Download the template — `git clone --depth 1` it into a temporary folder and copy everything except `README.md`, `LICENSE`, `tests/` and `.git` into the user's folder (no git: download the files listed under "Bootstrapping from a link" in `AGENTS.md`). Then, **in this same session, without asking the user to restart**, read `schema/first-run.md` and start its setup wizard. If you need the user's go-ahead before downloading, ask once, in one short plain-language question, and go straight on to the wizard when they agree. If the folder already holds a set-up wiki (an `AGENTS.md` without `{{…}}` placeholders), the user wants it **updated** instead: clone the template into a temporary folder and follow `schema/upgrade.md` from that clone (see [Updating an existing wiki](#updating-an-existing-wiki)).
 
 ## Quick Start Guide
 
@@ -20,7 +20,7 @@ The agent downloads the template into the folder and starts the setup wizard rig
 
 ### Option B: copy the files
 
-Copy everything in this repo except `README.md`, `LICENSE` and `.git` — [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) (a one-line pointer for Claude Code), [`schema/`](schema/), [`tools/`](tools/) and [`personal-template/`](personal-template/) — into an empty folder, start an agent session there, and say `set up the wiki`. (A solo wiki deletes `personal-template/` at first run.)
+Copy everything in this repo except `README.md`, `LICENSE`, `tests/` and `.git` — [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) (a one-line pointer for Claude Code), [`schema/`](schema/), [`tools/`](tools/) and [`personal-template/`](personal-template/) — into an empty folder, start an agent session there, and say `set up the wiki`. (A solo wiki deletes `personal-template/` at first run.)
 
 **Python 3** (3.8+, standard library only) is recommended: `tools/wiki.py` takes over the mechanical work — structural checks, log appends, lint scoping, transcript capture, locking — so the agent doesn't spend tokens on it. Without Python everything still works by hand, just more expensively.
 

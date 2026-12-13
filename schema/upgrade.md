@@ -42,7 +42,7 @@ Then:
 - **Decided** → follow it; name it in the plan in half a line ("kept your own lint rule").
 - **Not decided, optional** → ask, one feature per question: what it changes for them in one plain sentence, your recommendation (usually: take it), and the alternative (keep things as they are).
 - **Not optional** — other parts depend on it (a log format the tools read) → don't ask whether; say it comes with the update, and ask only *how* if there's a real choice.
-- **Decided against something `check` expects** (its own folders instead of `summaries/`, no `type:`, its own frontmatter names) → the wiki's decision wins. Record it in `## Local decisions` with the words *not a Maintain task*, so `maintain` leaves those findings alone instead of undoing the choice; a field the tools *read* is different: `created`/`modified` drive Lint's `scope` and `news` (a page without `modified` counts as changed on every lint), so renaming the wiki's own date fields to them is recommended even when other differences stay — a one-time Maintain task. Say what a decline costs: a wiki without `summaries/` loses Lint's same-source comparison (it compares only linked pages), and the template's Ingest must be reworded for where its source pages live.
+- **Decided against something `check` expects** (its own folders instead of `summaries/`, no `type:`, its own frontmatter names) → the wiki's decision wins. Record it in `## Local decisions` with the words *not a Maintain task*, and add matching `check_skip:` patterns to `<schema>`'s frontmatter (`schema/maintain.md`, "Silencing intended findings") — patterns for exactly the findings the decision covers, e.g. `"frontmatter: *: missing type"`, not whole categories — so `check` and `maintain` leave them alone instead of undoing the choice; `sources:` written as `raw/…` paths need no decision or pattern, the tools read them; a field the tools *read* is different: `created`/`modified` drive Lint's `scope` and `news` (a page without `modified` counts as changed on every lint), so renaming the wiki's own date fields to them is recommended even when other differences stay — a one-time Maintain task. Say what a decline costs: the template's Ingest must be reworded for where its source pages live (Lint's same-source comparison still works: it pairs pages citing the same raw file).
 
 Never ask about machinery, wording or fixes. Group closely related features into one question rather than asking three times.
 
@@ -64,7 +64,7 @@ Pages are not rewritten: each keeps its `schema_version` until its next real edi
 
 ## 5. Bring the pages in line
 
-Use the `check` from step 4.10. Findings are expected when the new version changed page or index conventions — they are Maintain's job, not this run's. Findings that `## Local decisions` marks as intended will keep showing up; Maintain skips them. Mention both kinds in the report in one line each, with rough counts, so a long `check` list doesn't look like breakage. Offer to run **`maintain`** now; on a big wiki say it may take a few runs, cheapest tasks first.
+Use the `check` from step 4.10. Findings are expected when the new version changed page or index conventions — they are Maintain's job, not this run's. Findings matching a `check_skip:` pattern no longer show up — `check` only says how many it skipped. Mention both kinds in the report in one line each, with rough counts, so a long `check` list doesn't look like breakage. Offer to run **`maintain`** now; on a big wiki say it may take a few runs, cheapest tasks first.
 
 ## 6. Report — one short message
 

@@ -3,7 +3,7 @@
 Triggered by **"lint"** (incremental) or **"lint all"** (full sweep). Scope: do the facts the pages state agree? Not structure, links or formatting — that's Maintain. A real contradiction is a factual disagreement about the same thing — not different wording, not staleness alone.
 
 1. **Scope** (unlocked): `<python> tools/wiki.py scope` — pages changed since the last `lint` log entry (no lint yet, or "lint all" → `scope --all`). For each changed page it lists:
-   - `same-source` — pages drawing on a source ingested since the last lint: read in full and compare;
+   - `same-source` — pages drawing on a source ingested since the last lint (pages pair when their `sources:` name the same raw file, slug or path; without a summary, "ingested" is the raw file's date): read in full and compare;
    - `links-to` — pages it links to: check what the changed page's linking lines claim against that page's current state;
    - `mentioned-by` — pages linking to it: check only their mentioning lines (`scope --excerpts` prints them).
    Without Python: changed = pages whose `modified` is on or after the last lint date; neighbours = pages they link to, pages linking to them, pages sharing a new source.
