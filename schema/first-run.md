@@ -47,7 +47,7 @@ While or after asking, without telling the user about each step:
    - Spans fenced by `shared-only` / `solo-only` marker comments (closed by `/shared-only` / `/solo-only`; inline or whole blocks): for the chosen mode delete only the two markers; for the other mode delete the markers and everything between them. No marker comments may remain.
    - **Solo:** delete `schema/shared.md` and the `personal-template/` folder, and remove their two lines from the Layout tree.
 6. **Shared only — prepare `personal-template/`.** If the folder is missing, download it from the source you bootstrapped from, else from `hlavamir/LLM_Wiki_Template` on `main` (`personal-template/AGENTS.md`, `README.md`, `schema/first-run.md`, `schema/sync.md`); no network → ask the user to copy it in, never invent it. In `personal-template/AGENTS.md` replace `{{PROJECT_NAME}}`, `{{PROJECT_ONE_LINE}}` and `{{wikilinks|markdown}}` with this wiki's values; leave the other `{{…}}` placeholders.
-7. **Log, verify, release:** `<python> tools/wiki.py log init "<project name>"` (shared: `"<project name> (shared, set up by Lastname Firstname)"`); `<python> tools/wiki.py check` should report nothing but the lock you hold (anything else: fix it quietly); `lock release --session <id>`. Finally delete this file.
+7. **Log, verify, release:** `<python> tools/wiki.py log init "<project name>"` (shared: `"<project name> (shared, set up by Lastname Firstname)"`); `<python> tools/wiki.py check` should report nothing but the lock you hold (anything else: fix it quietly); `lock release --session <id>`. Finally delete this file and `schema/upgrade.md` (it is only ever read from a fresh copy of the template).
 
 ## 4. Done — one short, friendly message
 

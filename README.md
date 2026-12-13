@@ -2,7 +2,7 @@
 
 A ready-to-use scaffold for the **LLM Wiki** pattern: an agent-maintained, persistent knowledge base where you curate sources and ask questions, and the agent compiles and keeps a markdown wiki current — instead of re-deriving answers from raw documents on every query.
 
-> **Note for AI agents:** a user who pastes this repository's link into a session in an empty folder, or asks you to set up a wiki from it, wants a new LLM wiki in that folder. Download the template — `git clone --depth 1` it into a temporary folder and copy everything except `README.md`, `LICENSE` and `.git` into the user's folder (no git: download the files listed under "Bootstrapping from a link" in `AGENTS.md`). Then, **in this same session, without asking the user to restart**, read `schema/first-run.md` and start its setup wizard. If you need the user's go-ahead before downloading, ask once, in one short plain-language question, and go straight on to the wizard when they agree.
+> **Note for AI agents:** a user who pastes this repository's link into a session in an empty folder, or asks you to set up a wiki from it, wants a new LLM wiki in that folder. Download the template — `git clone --depth 1` it into a temporary folder and copy everything except `README.md`, `LICENSE` and `.git` into the user's folder (no git: download the files listed under "Bootstrapping from a link" in `AGENTS.md`). Then, **in this same session, without asking the user to restart**, read `schema/first-run.md` and start its setup wizard. If you need the user's go-ahead before downloading, ask once, in one short plain-language question, and go straight on to the wizard when they agree. If the folder already holds a set-up wiki (an `AGENTS.md` without `{{…}}` placeholders), the user wants it **updated** instead: clone the template into a temporary folder and follow `schema/upgrade.md` from that clone (see [Updating an existing wiki](#updating-an-existing-wiki)).
 
 ## Quick Start Guide
 
@@ -61,17 +61,18 @@ Once a wiki is set up you mostly just talk to the agent. A few words are **stand
 | Shared wiki (the synced folder) | ✓ | — (contributors push to it from their personal wikis) |
 | Personal wiki (bootstrapped from `personal-template/`) | ✓ | ✓ |
 
-## Upgrading an existing wiki
+## Updating an existing wiki
 
-### From 1.2.x to 1.3.0
+To bring a wiki you set up earlier to the latest version of this template, start an agent session in the wiki's folder and paste:
 
-Copy the new `tools/` folder and `schema/lint.md` and `schema/maintain.md` over yours, and merge the 1.3.0 changes into your `AGENTS.md`: the "Project terms" convention, the `glossary` command, and one line each in Ingest, Query and Navigation. An agent can do this if you point it at the template. Nothing needs migrating — the term fields are optional, and the next `maintain` asks once whether to tag the terms your wiki already uses. **Shared setups:** update `personal-template/` in the shared wiki too; each personal wiki picks the change up on its next `pull`.
+```
+Update this LLM wiki to the latest version of https://github.com/hlavamir/LLM_Wiki_Template. Clone the template into a temporary folder, read schema/upgrade.md in that clone and follow it. Take every fix and improvement that doesn't change how the wiki behaves for me. For each feature that does, check whether this wiki already shows what I decided (its AGENTS.md, wiki-maintenance.md, log and pages); if it doesn't, ask me, one question at a time, whether I want it. Show me the plan before changing anything.
+```
 
-### From 1.1.0
+The agent works out which version the wiki is on and what changed since, keeps your own rules and settings, and asks you only about features the wiki hasn't already decided — recording your answers under `## Local decisions` in `AGENTS.md`, so the next update doesn't ask again. Afterwards it offers to run **`maintain`**, which brings existing pages, the index and the log into line with any new conventions (pages themselves are never rewritten by the update). It works from any version, including 1.0.0 and 1.1.0 wikis.
 
-1. Replace the wiki's `AGENTS.md` with the new template, keeping its frontmatter values (project, mode, owner fields, `link_style`, dates) and any sections you added; delete the template-only sections the way the first run would, and add a `python:` line to the frontmatter. Copy in `schema/` (without `first-run.md`, and without `shared.md` for a solo wiki) and `tools/`. An agent can do all of this if you point it at the template and this section.
-2. Say **`maintain`**. `check` reports what's out of date — the legacy `log.md`, long index lines, summaries in the index, oversized pages, superseded text above `## History` — and Maintain works through it, starting with `migrate-log`, which keeps the old log as `log/legacy-log.md`.
-3. **Shared setups:** update `personal-template/` in the shared wiki too. A 1.1.0 personal wiki can't upgrade itself through Pull (its Pull only appends missing sections), so tell each person once to say: *"Upgrade this wiki's schema from `<shared>/personal-template/`, following step 5 of Pull in its `schema/sync.md`."* After that, Pull keeps it current.
+- **Shared setups:** run the prompt in the **shared** wiki. That also refreshes its `personal-template/`; each person then just says **`pull`** in their personal wiki to pick up the new version. A personal wiki older than 1.2.0 can't do that through Pull — its owner says once: *"Upgrade this wiki's schema from `<shared>/personal-template/`, following step 5 of Pull in its `schema/sync.md`."*
+- **Personal wikis:** pasting the prompt there is harmless — the agent checks whether the shared wiki is up to date and then tells you to `pull` (or to update the shared wiki first).
 
 ## Credits
 
@@ -96,7 +97,8 @@ The gist describes the pattern; this repo is a distributable schema built on top
 | **First-run bootstrap wizard** | Scaffolds all folders and files automatically, then asks four setup questions (who you are, project name/description, solo vs. shared, Obsidian vs GitHub vs both) before doing anything else. | Turns the pattern from "a description to implement" into a template you can copy and run. |
 | **Shared mode** (`mode: shared`) + **`personal-template/`** | Optional multi-person setup: a synced shared wiki plus one personal wiki per person, bootstrapped from `personal-template/`. Personal wikis `push` / `pull` / `sync` / `fetch news` against the shared one, with page pairing by path, a `public:` flag per page, and schema updates that propagate to every personal wiki on its next pull. | Lets a team build one knowledge base on a shared drive without everyone editing the same files at once. |
 | **Identity & per-page `history`** | The wizard asks who you are; every page, solo or shared, carries an append-only `history` of `"YYYY-MM-DD HH:MM Lastname Firstname"` edits (in shared mode the agent also asks rather than guesses who is driving a write). | Makes edits attributable, and means any solo wiki can later become a shared one without rewriting its pages. |
-| **Schema versioning** (`schema_version`, currently `1.3.0`) | The schema file carries a semantic version; every page records the version that was active at its last edit. | Shows which pages were written under which schema, so a schema change can be rolled out to the pages that predate it. |
+| **Schema versioning** (`schema_version`, currently `1.3.1`) | The schema file carries a semantic version; every page records the version that was active at its last edit. | Shows which pages were written under which schema, so a schema change can be rolled out to the pages that predate it. |
+| **Update prompt** (`schema/upgrade.md`) | A copy-paste prompt brings an existing wiki of any version up to the latest template: fixes and tooling go in silently, new behaviour is adopted only where the wiki's own records show the owner wants it or they say so, and their answers are kept in `## Local decisions`. | Wikis keep improving with the template without losing their owners' customizations or re-asking settled questions. |
 | **Solo/shared pruning** | The one `AGENTS.md` carries both modes; at first run the agent deletes the parts that don't apply to the chosen mode. | A solo wiki doesn't carry the multi-person rules around, yet one template serves both. |
 | **Bootstrap from a link** | Paste this repo's GitHub URL into an agent session in an empty folder; the agent fetches `AGENTS.md`/`CLAUDE.md` itself and runs the same wizard — no manual file copy needed. | Gets a new wiki running in one pasted link instead of a download-and-copy step. |
 | **`link_style` (wikilinks vs. markdown)** | A single frontmatter setting that switches every cross-link between Obsidian-style `[[wikilinks]]` and relative markdown links, decided once at setup. | Makes the same schema work whether the wiki is read in Obsidian, on GitHub, or both. |
