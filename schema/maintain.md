@@ -4,7 +4,7 @@ Triggered by **"maintain"**. Scope: folder structure, frontmatter, naming, link 
 
 1. **Lock** (op `maintain`) and hold it for the whole run.
 2. **Scan:** `<python> tools/wiki.py check` (`--full` when a category is truncated). Skip findings that the schema's `## Local decisions` marks as intended (*not a Maintain task*) — they are the owner's choice, not drift. Add each other finding not already listed to **Open tasks** — group many alike into one task ("trim 187 index lines"), don't copy 187 lines. No Python → check the same things by hand, but sample rather than read every page.
-3. **Work every open task**, owner instructions included, one at a time. For each: fix it with targeted edits, then move it to `## Log` as `- YYYY-MM-DD <one-line result>`. Ambiguous, or needs a decision or approval → ask, leave it open, move on to the next. Add new tasks as you find them. Recipes:
+3. **Work every open task**, owner instructions included, one at a time — not a `## Content to-dos` section, if the file has one: those are facts for Lint or the owner, never Maintain's. For each: fix it with targeted edits, then move it to `## Log` as `- YYYY-MM-DD <one-line result>`. Ambiguous, or needs a decision or approval → ask, leave it open, move on to the next. Add new tasks as you find them. Recipes:
    - **Superseded material above `## History`** (`superseded`): move superseded facts into `## History`, one line each with dates and source; keep the current state accurate. Judgment call — when unsure whether something is superseded, leave it.
    - **Oversized page** (`size`): split coherent sub-topics into their own pages (one thing = one page) and link them; condense an oversized `## History` to one line per fact — the full text is in raw/.
    - **History compaction** (`history`): fold the oldest entries into one `"YYYY-MM-DD..YYYY-MM-DD N edits (Name A, Name B)"`, keeping the newest 10.
@@ -20,7 +20,7 @@ Triggered by **"maintain"**. Scope: folder structure, frontmatter, naming, link 
 
 ## Adopting the glossary (1.3.0) in an existing wiki
 
-Nothing breaks without it: the term fields are optional. Once, at the first Maintain after the upgrade, ask the owner whether to tag the wiki's existing coined terms. If yes: propose candidates from `entities/` and `concepts/` titles and the words their pages use as names (a short list, a few at a time — not a sweep of every page), set `term`/`definition`/`aliases`/`coined` only on the ones the owner confirms, run `glossary`, and record the answer in `## Log` so it isn't asked again.
+Nothing breaks without it: the term fields are optional. Once, at the first Maintain after the upgrade — unless `## Local decisions` already declined the glossary — ask the owner whether to tag the wiki's existing coined terms. If yes: propose candidates from `entities/` and `concepts/` titles and the words their pages use as names (a short list, a few at a time — not a sweep of every page), set `term`/`definition`/`aliases`/`coined` only on the ones the owner confirms, run `glossary`, and record the answer in `## Log` so it isn't asked again.
 
 ## Upgrading from 1.1.0
 
