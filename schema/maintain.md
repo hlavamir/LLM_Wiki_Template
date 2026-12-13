@@ -14,7 +14,7 @@ Triggered by **"maintain"**. Scope: folder structure, frontmatter, naming, link 
    - **Orphans / missing pages:** link the page from where it belongs, or ask whether it should go; a concept mentioned on several pages without its own page → create it.
    - **Secrets** (`secrets`): show the user where (never the value) and ask; in `wiki/` replace the value with its location. raw/ is immutable, so a secret there means asking the user to remove or redact the raw file themselves.
    - **Personal wikis only:** a page without `public:` simply gets `default_public` (no task, no question); a public page whose path the shared wiki would file differently → rename it to match, since Push/Pull pair pages by path.
-   - **Raw without summary** (`raw-only`): ask whether to ingest it or leave it raw-only on purpose; record the answer so it isn't asked again.
+   - **Raw without summary** (`raw-only`): a raw file no summary covers, no page cites in `sources:` and — for an attachment such as a photo or PDF — no page or raw capture links to. One summary citing several captures, or a capture embedding its photos, already accounts for them, so `check` doesn't list those. For the rest, ask whether to ingest it or leave it raw-only on purpose; record the answer so it isn't asked again.
 4. **Wiki wants grouping** by some axis (time, module, client)? File it as a task for the owner.
 5. **Finish:** `log maintain "<k> closed, <a> added, <w> waiting"`, release the lock, and report what was closed, what was added, and what waits on the user.
 

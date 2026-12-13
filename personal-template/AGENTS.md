@@ -1,5 +1,5 @@
 ---
-schema_version: "1.3.0"             # version of THIS schema; stamped into each page's `schema_version` on every edit; Pull keeps it in step with the shared wiki's personal-template
+schema_version: "1.3.2"             # version of THIS schema; stamped into each page's `schema_version` on every edit; Pull keeps it in step with the shared wiki's personal-template
 project: "{{PROJECT_NAME}}"        # filled when the shared wiki installed this template — fixed: the shared wiki's project
 mode: "personal"
 owner_name: "{{FULL_NAME}}"         # asked at first run — 'Lastname Firstname'
@@ -160,6 +160,6 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
 ## Notes
 
 - **One wiki ↔ one project**, fixed. A second project means a second personal wiki.
-- **Schema versioning** (semver) is kept in step with the shared wiki's `personal-template/AGENTS.md` by Pull. `1.2.0` added the token-budget conventions (one-line monthly logs, short index, search-first Query, incremental Lint, `tools/wiki.py`, `## History`, history compaction, on-demand modules); `1.2.1` made `python:` a hint with a fallback and split `tools/` into one file per operation; `1.2.2` made setup a plain-language, one-question-at-a-time wizard; `1.3.0` added the project-term glossary (`term`/`definition`/`aliases`/`coined` fields, generated `glossary.md`, no migration needed); upgrading a 1.1.0 personal wiki is described in the shared wiki's `personal-template/README.md`.
+- **Schema versioning** (semver) is kept in step with the shared wiki's `personal-template/AGENTS.md` by Pull. `1.2.0` added the token-budget conventions (one-line monthly logs, short index, search-first Query, incremental Lint, `tools/wiki.py`, `## History`, history compaction, on-demand modules); `1.2.1` made `python:` a hint with a fallback and split `tools/` into one file per operation; `1.2.2` made setup a plain-language, one-question-at-a-time wizard; `1.3.0` added the project-term glossary (`term`/`definition`/`aliases`/`coined` fields, generated `glossary.md`, no migration needed); `1.3.2` `check` no longer lists raw files a page cites or links to as raw-only; upgrading a 1.1.0 personal wiki is described in the shared wiki's `personal-template/README.md`.
 - **`AGENTS.md` is the single source of truth**; Claude Code reads it through the one-line `CLAUDE.md` pointer. Put your own additions here, not in `schema/` or `tools/`, which Pull replaces.
 - **Keep this file and the shared wiki's `AGENTS.md` structurally parallel.**

@@ -21,15 +21,18 @@ list of findings grouped by category:
     superseded    'superseded' wording above '## History' (a hint, to be reviewed)
     history       frontmatter `history:` lists past the cap
     secrets       lines that look like credentials (the value is never printed)
-    raw-only      raw files without a summary page (often fine; ask once)
+    raw-only      raw files no summary covers, no page cites in `sources:`, and (for an
+                  attachment such as a photo) nothing links to (often fine; ask once)
 
 Usage:  wiki.py check [--full] [--strict]
 """
 
 import re
+from pathlib import Path
 
 import wiki_glossary
-from wiki_common import Page, Wiki, find_secret, parse_frontmatter, plural, read_text
+from wiki_common import (Page, Wiki, find_secret, parse_frontmatter, plural, read_text,
+                         relative)
 from wiki_settings import (
     CATEGORY_TYPES,
     DATE_RE,
@@ -94,6 +97,7 @@ def run_check(args):
     _check_layout(wiki, findings)
     _check_pages(wiki, findings, raw_slugs)
     outgoing = _check_links(wiki, findings)
+    _check_raw_only(wiki, findings, outgoing)
     _check_orphans(wiki, findings, outgoing)
     _check_index(wiki, findings, outgoing)
     for message in wiki_glossary.problems(wiki):
@@ -209,10 +213,38 @@ def _check_pages(wiki, findings, raw_slugs):
         if page.category == "summaries" and raw_slugs and page.slug not in raw_slugs:
             findings.add("sources", f"{page.rel}: summary without a raw/{page.slug}.* source")
 
-    # Raw files nobody summarized. Often deliberate ("keep it raw-only"), so Maintain asks once.
-    summary_slugs = {page.slug for page in wiki.pages if page.category == "summaries"}
-    for slug in sorted(raw_slugs - summary_slugs):
-        findings.add("raw-only", f"raw/{slug}: no summary page (fine if raw-only was intended)")
+
+def _check_raw_only(wiki, findings, outgoing):
+    """Raw files nothing in the wiki accounts for. Often deliberate, so Maintain asks once.
+
+    A raw file is accounted for when
+      - a summary page has its slug, or
+      - any page cites its slug in `sources:` (one summary can cover several captures), or
+      - it is an attachment (not markdown: a photo, a PDF) that a wiki page or a raw
+        capture links to or embeds — it was ingested together with that capture.
+    """
+    raw_dir = wiki.root / "raw"
+    if not raw_dir.is_dir():
+        return
+    raw_files = sorted(relative(wiki.root, path) for path in raw_dir.rglob("*")
+                       if path.is_file() and path.name.lower() not in JUNK_FILES)
+
+    covered = {page.slug for page in wiki.pages if page.category == "summaries"}
+    covered |= {source for page in wiki.pages for source in page.sources}
+
+    # Attachments: anything a wiki page or a raw markdown capture links to.
+    captures = [rel for rel in raw_files if rel.lower().endswith(".md")]
+    capture_links, _ = wiki.link_graph(extra_files=captures)
+    linked = {target for targets in list(outgoing.values()) + list(capture_links.values())
+              for target in targets}
+
+    for rel in raw_files:
+        slug = Path(rel).stem
+        is_markdown = rel.lower().endswith(".md")
+        if slug in covered or (not is_markdown and rel in linked):
+            continue
+        shown = f"raw/{slug}" if is_markdown and rel.count("/") == 1 else rel
+        findings.add("raw-only", f"{shown}: no summary page (fine if raw-only was intended)")
 
 
 def _check_links(wiki, findings):
