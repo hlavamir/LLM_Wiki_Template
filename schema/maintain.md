@@ -31,6 +31,29 @@ check_skip:                                    # findings check leaves out (see 
 
 Each pattern is matched against the whole finding as `check` prints it, prefixed by its category (`frontmatter: wiki/2023/x.md: missing type`); `*` is any text, `?` one character, everything else literal. A finding that lists several items (`missing type, created, modified`) is matched one item at a time, so skipping `missing type` still reports `missing created`. The report ends with the number skipped and any pattern that no longer matches anything — remove those. Add a pattern only for a choice recorded in `## Local decisions`; keep them narrow (a whole category hides new problems too).
 
+## Per-wiki settings
+
+A wiki whose layout or limits differ from the template's says so in the same frontmatter, instead of editing `tools/` (an update overwrites it). All are optional; without them the defaults apply.
+
+```yaml
+categories:                     # wiki/ folder → its `type:`, or a list of allowed types
+  models: model                 #   a new folder
+  pitch-pls: [entity, concept]  #   a folder whose pages may have either type
+  summaries: none               #   a default folder this wiki doesn't have
+# or inline: categories: {models: model, pitch-pls: [entity, concept], summaries: none}
+page_max_kb: 12                 # size limit above '## History' (default 8)
+size_exempt: ["*-changelog.md", "wiki/archive/*"]   # file-name globs; with a '/', path globs
+log_ops: [release, review]      # log verbs on top of ingest, query, lint, init, maintain, push, pull
+```
+
+`categories:` merges with the defaults (`parties`, `entities`, `concepts`, `summaries`) and only names top-level folders under `wiki/`; the required-folder check follows it (`assets: none` drops `wiki/assets/`). A setting `check` can't read is reported under `settings`. Slugs may end in a version (`release-v1.8.0`) without any setting.
+
+Other things `check` treats specially:
+
+- **`frozen: true`** on a page — a record that must not change (a copy of a sent letter, a retired team's page): no `size`, `superseded` or `history` findings. Frontmatter, links and secrets are still checked.
+- **`*.local.md`** next to a page (`wiki/entities/render-farm.local.md`) — machine-specific notes that version control ignores: not pages (no frontmatter, orphan or index findings), but scanned for secrets. A link to one from a page or `index.md` is reported under `broken-links`: it is broken on every other machine.
+- **`tasks/`** at the wiki root — a plain-markdown task list, no frontmatter, not in the index: not pages. Its links into `wiki/` are checked, but don't keep a page from being an orphan.
+
 ## Adopting the glossary (1.3.0) in an existing wiki
 
 Nothing breaks without it: the term fields are optional. Once, at the first Maintain after the upgrade — unless `## Local decisions` already declined the glossary — ask the owner whether to tag the wiki's existing coined terms. If yes: propose candidates from `entities/` and `concepts/` titles and the words their pages use as names (a short list, a few at a time — not a sweep of every page), set `term`/`definition`/`aliases`/`coined` only on the ones the owner confirms, run `glossary`, and record the answer in `## Log` so it isn't asked again.

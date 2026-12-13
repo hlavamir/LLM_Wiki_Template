@@ -3,6 +3,7 @@ The building blocks every wiki tool shares.
 
     Small helpers      die(), today(), read_text(), relative()
     Frontmatter        split_frontmatter(), parse_frontmatter(), read_schema_config()
+    Per-wiki settings  WikiSettings: the schema frontmatter's overrides of wiki_settings.py
     Pages              the Page class: one markdown file under wiki/
     Sources            Wiki.resolve_source(): what a `sources:` entry names
     Links              find_links(): every wikilink and local markdown link in a text
@@ -13,17 +14,22 @@ Nothing in this file writes to disk; the command modules (wiki_*.py) do that.
 """
 
 import datetime as dt
+import fnmatch
 import re
 import sys
 from pathlib import Path
 from urllib.parse import unquote
 
 from wiki_settings import (
+    CATEGORY_TYPES,
     FENCE_RE,
     INLINE_CODE_RE,
     JUNK_FILES,
+    LOCAL_SUFFIX,
     LOG_ENTRY_RE,
+    LOG_OPS,
     MDLINK_RE,
+    PAGE_CURRENT_MAX,
     SECRET_PATTERNS,
     WIKILINK_RE,
 )
@@ -72,6 +78,10 @@ def plural(count, singular, plural_form=None):
 #     sources: [a, b, c]          -> a list
 #     history:                    -> a list, one item per '- ' line below it
 #       - "2026-10-20 09:00 Doe Jane"
+#     categories:                 -> a map, one 'key: value' per indented line below it
+#       models: model
+#       pitch-pls: [entity, concept]
+#     categories: {models: model, pitch-pls: [entity, concept]}   -> the same map, inline
 #     link_style: "markdown"  # a comment   -> comments after ' #' are dropped
 # =============================================================================
 
@@ -116,22 +126,51 @@ def _scalar(value):
     return value
 
 
-def _split_inline_list(inner):
-    """Split the inside of '[a, "b, c", d]' at commas that aren't inside quotes."""
-    items, current, open_quote = [], [], None
+def _split_top_level(inner):
+    """Split '[a, "b, c", [d, e]]'-style contents at commas outside quotes and brackets."""
+    items, current, open_quote, depth = [], [], None, 0
     for char in inner:
         if open_quote:
             if char == open_quote:
                 open_quote = None
         elif char in "\"'":
             open_quote = char
-        elif char == ",":
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+        elif char == "," and depth == 0:
             items.append("".join(current))
             current = []
             continue
         current.append(char)
     items.append("".join(current))
-    return [_scalar(item.strip()) for item in items if item.strip()]
+    return [item.strip() for item in items if item.strip()]
+
+
+def _split_inline_list(inner):
+    """The items of '[a, "b, c", d]' (without the brackets), quotes removed."""
+    return [_value(item) for item in _split_top_level(inner)]
+
+
+def _split_inline_map(inner):
+    """The pairs of '{a: x, b: [y, z]}' (without the braces) as a dict."""
+    result = {}
+    for item in _split_top_level(inner):
+        key, _, value = item.partition(":")
+        if key.strip():
+            result[_scalar(key.strip())] = _value(value)
+    return result
+
+
+def _value(value):
+    """One value: an inline list, an inline map, or a scalar."""
+    value = _strip_comment(value)
+    if value.startswith("[") and value.endswith("]"):
+        return _split_inline_list(value[1:-1])
+    if value.startswith("{") and value.endswith("}"):
+        return _split_inline_map(value[1:-1])
+    return _scalar(value)
 
 
 def parse_frontmatter(frontmatter_text):
@@ -147,11 +186,9 @@ def parse_frontmatter(frontmatter_text):
             current_key = key_match.group(1)
             value = _strip_comment(key_match.group(2))
             if value == "":
-                data[current_key] = []  # a block list follows (or the value is empty)
-            elif value.startswith("[") and value.endswith("]"):
-                data[current_key] = _split_inline_list(value[1:-1])
+                data[current_key] = []  # a block list or map follows (or the value is empty)
             else:
-                data[current_key] = _scalar(value)
+                data[current_key] = _value(value)
             continue
 
         # "  - item" belonging to the last key
@@ -160,6 +197,16 @@ def parse_frontmatter(frontmatter_text):
             if not isinstance(data.get(current_key), list):
                 data[current_key] = []
             data[current_key].append(_scalar(item_match.group(1)))
+            continue
+
+        # "  key: value" belonging to the last key, when that key holds a map (it has no
+        # list items): 'categories:' followed by '  models: model'
+        entry_match = re.match(r"^\s+([^\s:#\-\"'][^:#]*?):\s*(.*)$", line)
+        holder = data.get(current_key)
+        if entry_match and current_key is not None and (holder == [] or isinstance(holder, dict)):
+            if not isinstance(data.get(current_key), dict):
+                data[current_key] = {}
+            data[current_key][entry_match.group(1).strip()] = _value(entry_match.group(2))
     return data
 
 
@@ -180,6 +227,79 @@ def read_schema_config(root):
                 config["_file"] = name
                 return config
     return {}
+
+
+# =============================================================================
+# Per-wiki settings
+#
+# A wiki may override some defaults of wiki_settings.py in its schema frontmatter, so it
+# never has to edit tools/ (which an update would overwrite). All are optional:
+#
+#     categories: {models: model, pitch-pls: [entity, concept], summaries: none}
+#     page_max_kb: 12
+#     size_exempt: ["*-letter.md", "wiki/archive/*"]
+#     log_ops: [release, review]
+#     check_skip: [...]            (read by wiki_maintain.py)
+# =============================================================================
+
+class WikiSettings:
+    """The effective settings of one wiki: defaults merged with its schema frontmatter.
+
+    Attributes:
+        category_types   {wiki/ folder: [allowed types]} — `categories:` adds folders,
+                         gives a folder several types, or drops one with `none`
+        dropped_folders  folders `categories:` set to `none` (no longer required)
+        page_max         bytes allowed above '## History' (`page_max_kb:`)
+        size_exempt      file-name globs exempt from the size check (`size_exempt:`)
+        log_ops          allowed log verbs: the defaults plus `log_ops:`
+        problems         settings that couldn't be read, as messages for `check`
+    """
+
+    def __init__(self, config):
+        self.problems = []
+        self.category_types = {folder: [kind] for folder, kind in CATEGORY_TYPES.items()}
+        self.dropped_folders = set()
+        categories = config.get("categories", {})
+        if categories == []:
+            categories = {}
+        if not isinstance(categories, dict):
+            self.problems.append("categories: expected a map, e.g. {models: model} "
+                                 "or one 'folder: type' per indented line")
+            categories = {}
+        for folder, kinds in categories.items():
+            folder = str(folder).strip().strip("/")
+            kinds = [kinds] if isinstance(kinds, str) else list(kinds or [])
+            kinds = [str(kind).strip() for kind in kinds if str(kind).strip()]
+            if not kinds or kinds == ["none"]:
+                self.category_types.pop(folder, None)
+                self.dropped_folders.add(folder)
+            else:
+                self.category_types[folder] = kinds
+
+        self.page_max = PAGE_CURRENT_MAX
+        if config.get("page_max_kb") not in (None, "", []):
+            try:
+                self.page_max = int(float(config["page_max_kb"]) * 1024)
+            except (TypeError, ValueError):
+                self.problems.append(f"page_max_kb: '{config['page_max_kb']}' is not a number")
+
+        self.size_exempt = _as_list(config.get("size_exempt"))
+        self.log_ops = LOG_OPS | {op.lower() for op in _as_list(config.get("log_ops"))}
+
+    def is_size_exempt(self, rel):
+        """Does a `size_exempt:` glob match this page? Globs with a '/' match the path from
+        the wiki root ('wiki/archive/*'), others the file name ('*-letter.md')."""
+        name = rel.rsplit("/", 1)[-1]
+        return any(fnmatch.fnmatchcase(rel if "/" in pattern else name, pattern)
+                   for pattern in self.size_exempt)
+
+
+def _as_list(value):
+    """A setting that may be written as one value or a list, as a list of strings."""
+    if value in (None, ""):
+        return []
+    values = [value] if isinstance(value, str) else value
+    return [str(item).strip() for item in values if str(item).strip()]
 
 
 # =============================================================================
@@ -233,6 +353,12 @@ class Page:
         if isinstance(value, str):
             return [value] if value else []
         return value or []
+
+    @property
+    def is_frozen(self):
+        """`frozen: true` — a record that must not change (a sent letter, a retired team's
+        page): exempt from the size, superseded and history-length checks."""
+        return str(self.fm.get("frozen", "")).lower() == "true"
 
     @property
     def is_public(self):
@@ -305,10 +431,13 @@ class Wiki:
     """Everything the tools need to know about one wiki folder.
 
     Attributes:
-        root     absolute Path of the wiki (the folder holding AGENTS.md)
-        config   the schema frontmatter (see read_schema_config)
-        pages    every Page under wiki/, except wiki/assets/
-        by_rel   the same pages keyed by their relative path
+        root         absolute Path of the wiki (the folder holding AGENTS.md); it need not
+                     be a repository root — a wiki in <repo>/docs/ works the same
+        config       the schema frontmatter (see read_schema_config)
+        settings     WikiSettings: the defaults merged with the schema's overrides
+        pages        every Page under wiki/, except wiki/assets/ and *.local.md files
+        local_files  the *.local.md files under wiki/ (machine-specific, relative paths)
+        by_rel       the pages keyed by their relative path
     """
 
     def __init__(self, root):
@@ -316,13 +445,17 @@ class Wiki:
         if not self.root.is_dir():
             die(f"wiki root not found: {self.root}")
         self.config = read_schema_config(self.root)
+        self.settings = WikiSettings(self.config)
 
         # --- the pages ---------------------------------------------------------------
-        self.pages = []
+        self.pages, self.local_files = [], []
         wiki_dir = self.root / "wiki"
         if wiki_dir.is_dir():
             for path in sorted(wiki_dir.rglob("*.md")):
                 if path.relative_to(wiki_dir).parts[0] == "assets":
+                    continue
+                if path.name.endswith(LOCAL_SUFFIX):
+                    self.local_files.append(relative(self.root, path))
                     continue
                 self.pages.append(Page(self.root, path))
         self.by_rel = {page.rel: page for page in self.pages}
@@ -472,14 +605,14 @@ class Wiki:
             return rel + ".md"
         return None
 
-    def link_graph(self, extra_files=("index.md",)):
+    def link_graph(self, extra_files=("index.md",), include_pages=True):
         """Who links to whom.
 
         Returns (outgoing, records):
             outgoing  {file: set of files it links to}, for every page plus `extra_files`
             records   one (source, kind, target, line_number, resolved_or_None) per link
         """
-        texts = [(page.rel, page.text) for page in self.pages]
+        texts = [(page.rel, page.text) for page in self.pages] if include_pages else []
         for name in extra_files:
             path = self.root / name
             if path.exists():

@@ -5,6 +5,10 @@ This is the one file to edit when you want to tune a number. The limits below ar
 written into the schema (AGENTS.md, "Page conventions" and "Navigation", and
 schema/maintain.md) — if you change one here, change it there too, so the agent and the
 script agree.
+
+A wiki can override some of these in its schema frontmatter without editing this file
+(`categories:`, `page_max_kb:`, `size_exempt:`, `log_ops:`, `check_skip:` — see
+schema/maintain.md, "Per-wiki settings"). Wiki.__init__ in wiki_common.py merges them.
 """
 
 import datetime as dt
@@ -46,7 +50,8 @@ LIST_LIMIT = 15
 # Wiki vocabulary
 # =============================================================================
 
-# Each wiki/ sub-folder and the `type:` its pages must declare.
+# Each wiki/ sub-folder and the `type:` its pages must declare. A wiki's `categories:`
+# setting adds folders, allows several types for one, or drops a folder with `none`.
 CATEGORY_TYPES = {
     "parties": "party",
     "entities": "entity",
@@ -68,8 +73,17 @@ JUNK_FILES = {"desktop.ini", "thumbs.db", ".ds_store", ".gitkeep"}
 # Text patterns
 # =============================================================================
 
-# A slug is lowercase words joined by single hyphens: "acme-corp", "mock-mot-subsystem".
-SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+# A slug is lowercase words joined by single hyphens: "acme-corp", "mock-mot-subsystem",
+# optionally ending in a version: "release-v1.8.0", "spec-2.1".
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:-v?[0-9]+(?:\.[0-9]+)+)?$")
+
+# Machine-specific notes next to a page ("render-farm.local.md"). Version control ignores
+# them, so they exist on one machine only: not pages, and nothing shared may link to them.
+LOCAL_SUFFIX = ".local.md"
+
+# An optional folder at the wiki root holding a plain-markdown task list: not wiki pages,
+# not in the index, but its links into wiki/ are checked.
+TASKS_DIR = "tasks"
 
 # Dates are always ISO: 2026-10-20.
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

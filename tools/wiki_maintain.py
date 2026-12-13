@@ -6,21 +6,23 @@ structure only, never at whether facts agree (that is Lint's job), and prints a 
 list of findings grouped by category:
 
     lock          a wiki.lock is present (an active write, or an abandoned one)
-    layout        required folders or files are missing
+    settings      per-wiki settings in the schema frontmatter that couldn't be read
+    layout        required folders or files are missing (the folders follow `categories:`)
     frontmatter   missing fields, wrong `type:` for the folder, bad dates, missing `public:`
     naming        file names that aren't lowercase-hyphenated slugs
     sources       `sources:` naming raw files that don't exist, or entries that name no file
                   at all; summaries without a raw file
-    broken-links  links that point nowhere
+    broken-links  links that point nowhere — from pages, index.md and tasks/ — and links to
+                  a *.local.md file, which exists on one machine only
     link-style    [[wikilinks]] in a markdown-link wiki, or the other way round
     orphans       pages nothing links to (summaries: nothing cites them either)
     index         long catalog lines, summaries or raw files listed, pages missing
     glossary      term fields: missing definitions, duplicate terms, rename collisions,
                   unexplained ambiguous names, a stale glossary.md (see wiki_glossary.py)
     log        a legacy log.md, multi-line or overlong log entries
-    size          pages above the size limits
-    superseded    'superseded' wording above '## History' (a hint, to be reviewed)
-    history       frontmatter `history:` lists past the cap
+    size          pages above the size limits (`page_max_kb:`; not `size_exempt:` or frozen)
+    superseded    'superseded' wording above '## History' (a hint; not on frozen pages)
+    history       frontmatter `history:` lists past the cap (not on frozen pages)
     secrets       lines that look like credentials (the value is never printed)
     raw-only      raw files no summary covers, no page cites in `sources:`, and (for an
                   attachment such as a photo) nothing links to (often fine; ask once)
@@ -34,6 +36,11 @@ frontmatter (AGENTS.md, or CLAUDE.md in older wikis): one pattern per line, matc
       - "frontmatter: *: missing type"              # one part of a finding, on every page
       - "raw-only: raw/chats/*"                     # every finding under a path
 
+Per-wiki settings (`categories:`, `page_max_kb:`, `size_exempt:`, `log_ops:`) come from
+the same frontmatter; see WikiSettings in wiki_common.py and schema/maintain.md.
+*.local.md files under wiki/ and the files in tasks/ are not pages: no frontmatter, orphan
+or index checks. Secrets are looked for in them too.
+
 A finding that lists several items ("missing type, created") is matched one item at a time,
 so a pattern can silence "missing type" and leave "missing created" reported. The report ends
 with how many findings were skipped and any pattern that no longer matches anything.
@@ -45,9 +52,9 @@ import re
 from pathlib import Path
 
 import wiki_glossary
-from wiki_common import Page, Wiki, find_secret, parse_frontmatter, plural, read_text
+from wiki_common import (Page, Wiki, find_secret, parse_frontmatter, plural, read_text,
+                         relative)
 from wiki_settings import (
-    CATEGORY_TYPES,
     DATE_RE,
     HISTORY_CAP,
     INDEX_LINE_MAX,
@@ -55,19 +62,17 @@ from wiki_settings import (
     LIST_LIMIT,
     LOG_ENTRY_RE,
     LOG_LINE_MAX,
-    PAGE_CURRENT_MAX,
     PAGE_HISTORY_MAX,
     SLUG_RE,
+    TASKS_DIR,
 )
 
 # The order categories are printed in: blocking problems first, judgment calls last.
 CATEGORY_ORDER = [
-    "lock", "layout", "frontmatter", "naming", "sources", "broken-links", "link-style",
+    "lock", "settings", "layout", "frontmatter", "naming", "sources", "broken-links", "link-style",
     "orphans", "index", "glossary", "log", "size", "superseded", "history", "secrets", "raw-only",
 ]
 
-REQUIRED_FOLDERS = ["raw", "wiki/parties", "wiki/entities", "wiki/concepts",
-                    "wiki/summaries", "wiki/assets", "log"]
 REQUIRED_FILES = ["index.md", "wiki-maintenance.md"]
 
 
@@ -164,7 +169,9 @@ def _pattern_regex(pattern):
 def _check_layout(wiki, findings):
     """Required folders and files, the personal wiki's shared link, and a lingering lock."""
     root, mode = wiki.root, wiki.config.get("mode", "")
-    for folder in REQUIRED_FOLDERS:
+    for problem in wiki.settings.problems:
+        findings.add("settings", f"{wiki.config.get('_file', 'schema')}: {problem}")
+    for folder in _required_folders(wiki):
         if not (root / folder).is_dir():
             findings.add("layout", f"missing folder {folder}/")
     for name in REQUIRED_FILES:
@@ -178,6 +185,14 @@ def _check_layout(wiki, findings):
         lock = parse_frontmatter(read_text(lock_file))
         findings.add("lock", f"wiki.lock present (host={lock.get('host')}, op={lock.get('operation')}, "
                              f"created={lock.get('created')}) — active write or abandoned")
+
+
+def _required_folders(wiki):
+    """raw/, log/, wiki/assets/ and one wiki/ folder per category — minus `none` ones."""
+    folders = [f"wiki/{folder}" for folder in wiki.settings.category_types]
+    if "assets" not in wiki.settings.dropped_folders:
+        folders.append("wiki/assets")
+    return ["raw"] + folders + ["log"]
 
 
 def _check_pages(wiki, findings, raw_slugs):
@@ -200,10 +215,11 @@ def _check_pages(wiki, findings, raw_slugs):
         if missing:
             findings.add_parts("frontmatter", f"{page.rel}: missing ", missing)
 
-        expected_type = CATEGORY_TYPES.get(page.category)
-        if expected_type and fm.get("type") and fm.get("type") != expected_type:
+        allowed = wiki.settings.category_types.get(page.category)
+        if allowed and fm.get("type") and fm.get("type") not in allowed:
+            implied = " or ".join(f"'{kind}'" for kind in allowed)
             findings.add("frontmatter", f"{page.rel}: type '{fm.get('type')}' "
-                                        f"but folder implies '{expected_type}'")
+                                        f"but folder implies {implied}")
 
         for key in ("created", "modified"):
             value = fm.get(key)
@@ -219,7 +235,7 @@ def _check_pages(wiki, findings, raw_slugs):
                                         f"(set it to default_public)")
 
         history = fm.get("history")
-        if isinstance(history, list) and len(history) > HISTORY_CAP:
+        if isinstance(history, list) and len(history) > HISTORY_CAP and not page.is_frozen:
             findings.add("history", f"{page.rel}: {len(history)} history entries "
                                     f"(cap {HISTORY_CAP}) — compact the oldest")
 
@@ -235,12 +251,23 @@ def _check_pages(wiki, findings, raw_slugs):
                 findings.add("sources", f"{page.rel}: sources entry '{_shorten(source)}' names "
                                         f"no file — cite the raw file, or say it in the page")
 
+        # --- a summary needs its raw file ---------------------------------------------
+        if page.category == "summaries" and raw_slugs and page.slug not in raw_slugs:
+            findings.add("sources", f"{page.rel}: summary without a raw/{page.slug}.* source")
+
+        # --- a frozen page is a record: its size and wording stay as they are -----------
+        if page.is_frozen:
+            continue
+
         # --- size ----------------------------------------------------------------------
         current_bytes = len(page.current.encode("utf-8"))
         history_bytes = len(page.history_section.encode("utf-8"))
-        if current_bytes > PAGE_CURRENT_MAX:
+        page_max = wiki.settings.page_max
+        if wiki.settings.is_size_exempt(page.rel):
+            current_bytes = history_bytes = 0
+        if current_bytes > page_max:
             findings.add("size", f"{page.rel}: {current_bytes // 1024} KB above '## History' "
-                                 f"(max {PAGE_CURRENT_MAX // 1024}) — split or condense")
+                                 f"(max {page_max / 1024:g}) — split or condense")
         if history_bytes > PAGE_HISTORY_MAX:
             findings.add("size", f"{page.rel}: '## History' is {history_bytes // 1024} KB "
                                  f"(max {PAGE_HISTORY_MAX // 1024}) — condense to one line "
@@ -253,10 +280,6 @@ def _check_pages(wiki, findings, raw_slugs):
         if mentions:
             findings.add("superseded", f"{page.rel}: {len(mentions)} 'superseded' mention(s) "
                                        f"above '## History' — move old facts down (review)")
-
-        # --- a summary needs its raw file ---------------------------------------------
-        if page.category == "summaries" and raw_slugs and page.slug not in raw_slugs:
-            findings.add("sources", f"{page.rel}: summary without a raw/{page.slug}.* source")
 
 
 def _check_raw_only(wiki, findings, outgoing):
@@ -300,10 +323,19 @@ def _check_links(wiki, findings):
     style = wiki.config.get("link_style", "")
     outgoing, records = wiki.link_graph()
 
+    # tasks/ is checked for links that point nowhere, but doesn't count as linking to a page
+    # (a page only a task mentions is still an orphan in the wiki).
+    _tasks_outgoing, task_records = wiki.link_graph(extra_files=_tasks_files(wiki),
+                                                    include_pages=False)
+    local_files = set(wiki.local_files)
+
     wrong_style_counts = {}  # file -> how many links in the wrong style
-    for source, kind, target, line_number, resolved in records:
+    for source, kind, target, line_number, resolved in records + task_records:
         if resolved is None:
             findings.add("broken-links", f"{source}:{line_number}: {target}")
+        elif resolved in local_files:
+            findings.add("broken-links", f"{source}:{line_number}: {target} — a *.local.md "
+                                         f"file, missing on every other machine")
 
         links_to_a_page = target.split("#")[0].lower().endswith(".md")
         if style == "wikilinks" and kind == "md" and links_to_a_page:
@@ -316,6 +348,14 @@ def _check_links(wiki, findings):
         findings.add("link-style", f"{source}: {count} {other_style} (link_style is {style})")
 
     return outgoing
+
+
+def _tasks_files(wiki):
+    """The markdown files in tasks/ at the wiki root, relative paths (empty without one)."""
+    tasks_dir = wiki.root / TASKS_DIR
+    if not tasks_dir.is_dir():
+        return []
+    return sorted(relative(wiki.root, path) for path in tasks_dir.rglob("*.md"))
 
 
 def _check_orphans(wiki, findings, outgoing):
@@ -413,8 +453,10 @@ def _check_log(wiki, findings):
 
 
 def _check_secrets(wiki, findings):
-    """Credential-looking lines in wiki/ and raw/ (markdown files). Never prints the value."""
+    """Credential-looking lines in wiki/ (*.local.md files too), tasks/ and raw/ (markdown
+    files). Never prints the value."""
     files = list(wiki.pages)
+    files += [Page(wiki.root, wiki.root / rel) for rel in wiki.local_files + _tasks_files(wiki)]
     raw_dir = wiki.root / "raw"
     if raw_dir.is_dir():
         files += [Page(wiki.root, path) for path in raw_dir.rglob("*.md")]
