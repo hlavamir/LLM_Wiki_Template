@@ -9,7 +9,8 @@ list of findings grouped by category:
     layout        required folders or files are missing
     frontmatter   missing fields, wrong `type:` for the folder, bad dates, missing `public:`
     naming        file names that aren't lowercase-hyphenated slugs
-    sources       `sources:` naming raw files that don't exist; summaries without a raw file
+    sources       `sources:` naming raw files that don't exist, or entries that name no file
+                  at all; summaries without a raw file
     broken-links  links that point nowhere
     link-style    [[wikilinks]] in a markdown-link wiki, or the other way round
     orphans       pages nothing links to (summaries: nothing cites them either)
@@ -24,6 +25,19 @@ list of findings grouped by category:
     raw-only      raw files no summary covers, no page cites in `sources:`, and (for an
                   attachment such as a photo) nothing links to (often fine; ask once)
 
+Findings the wiki has decided to live with are silenced by `check_skip:` in the schema
+frontmatter (AGENTS.md, or CLAUDE.md in older wikis): one pattern per line, matched against
+"<category>: <finding>" as printed, where * stands for any text and ? for one character.
+
+    check_skip:
+      - "layout: missing folder wiki/summaries/"   # one exact finding
+      - "frontmatter: *: missing type"              # one part of a finding, on every page
+      - "raw-only: raw/chats/*"                     # every finding under a path
+
+A finding that lists several items ("missing type, created") is matched one item at a time,
+so a pattern can silence "missing type" and leave "missing created" reported. The report ends
+with how many findings were skipped and any pattern that no longer matches anything.
+
 Usage:  wiki.py check [--full] [--strict]
 """
 
@@ -31,15 +45,13 @@ import re
 from pathlib import Path
 
 import wiki_glossary
-from wiki_common import (Page, Wiki, find_secret, parse_frontmatter, plural, read_text,
-                         relative)
+from wiki_common import Page, Wiki, find_secret, parse_frontmatter, plural, read_text
 from wiki_settings import (
     CATEGORY_TYPES,
     DATE_RE,
     HISTORY_CAP,
     INDEX_LINE_MAX,
     INDEX_SPLIT_LINES,
-    JUNK_FILES,
     LIST_LIMIT,
     LOG_ENTRY_RE,
     LOG_LINE_MAX,
@@ -77,13 +89,35 @@ def register(subcommands):
 # =============================================================================
 
 class Findings:
-    """Findings collected per category, in the order they were found."""
+    """Findings collected per category, in the order they were found, minus skipped ones."""
 
-    def __init__(self):
+    def __init__(self, skip_patterns=()):
         self.by_category = {}
+        self.patterns = [(pattern, _pattern_regex(pattern)) for pattern in skip_patterns]
+        self.used_patterns = set()
+        self.skipped = 0
+
+    def _is_skipped(self, category, message):
+        line = f"{category}: {message}"
+        for pattern, regex in self.patterns:
+            if regex.fullmatch(line):
+                self.used_patterns.add(pattern)
+                self.skipped += 1
+                return True
+        return False
 
     def add(self, category, message):
-        self.by_category.setdefault(category, []).append(message)
+        if not self._is_skipped(category, message):
+            self.by_category.setdefault(category, []).append(message)
+
+    def add_parts(self, category, prefix, parts):
+        """One finding listing several items, e.g. 'x.md: missing ' + ['type', 'created'].
+
+        Skip patterns are matched per item ('x.md: missing type'); the rest stay one line.
+        """
+        kept = [part for part in parts if not self._is_skipped(category, prefix + part)]
+        if kept:
+            self.by_category.setdefault(category, []).append(prefix + ", ".join(kept))
 
     def total(self):
         return sum(len(messages) for messages in self.by_category.values())
@@ -91,8 +125,8 @@ class Findings:
 
 def run_check(args):
     wiki = Wiki(args.root)
-    findings = Findings()
-    raw_slugs = _raw_slugs(wiki)
+    findings = Findings(_skip_patterns(wiki))
+    raw_slugs = set(wiki.raw_by_stem)
 
     _check_layout(wiki, findings)
     _check_pages(wiki, findings, raw_slugs)
@@ -113,13 +147,18 @@ def run_check(args):
 # The individual checks
 # =============================================================================
 
-def _raw_slugs(wiki):
-    """The slugs of everything in raw/ (file names without extension), junk files excluded."""
-    raw_dir = wiki.root / "raw"
-    if not raw_dir.is_dir():
-        return set()
-    return {path.stem for path in raw_dir.rglob("*")
-            if path.is_file() and path.name.lower() not in JUNK_FILES}
+def _skip_patterns(wiki):
+    """The schema's `check_skip:` patterns, as a list of strings."""
+    value = wiki.config.get("check_skip", [])
+    patterns = [value] if isinstance(value, str) else value
+    return [pattern.strip() for pattern in patterns if pattern.strip()]
+
+
+def _pattern_regex(pattern):
+    """A `check_skip:` pattern as a regex: * is any text, ? one character, the rest literal."""
+    wildcards = {"*": ".*", "?": "."}
+    return re.compile("".join(wildcards.get(char, re.escape(char)) for char in pattern),
+                      re.DOTALL)
 
 
 def _check_layout(wiki, findings):
@@ -159,7 +198,7 @@ def _check_pages(wiki, findings, raw_slugs):
 
         missing = [key for key in ("title", "type", "created", "modified") if not fm.get(key)]
         if missing:
-            findings.add("frontmatter", f"{page.rel}: missing {', '.join(missing)}")
+            findings.add_parts("frontmatter", f"{page.rel}: missing ", missing)
 
         expected_type = CATEGORY_TYPES.get(page.category)
         if expected_type and fm.get("type") and fm.get("type") != expected_type:
@@ -186,9 +225,15 @@ def _check_pages(wiki, findings, raw_slugs):
 
         # --- sources -------------------------------------------------------------------
         for source in page.sources:
-            if raw_slugs and source not in raw_slugs:
+            if not raw_slugs:
+                break
+            status, _targets = wiki.resolve_source(source)
+            if status == "missing":
                 findings.add("sources", f"{page.rel}: sources lists '{source}' "
                                         f"but raw/ has no such file")
+            elif status == "text":
+                findings.add("sources", f"{page.rel}: sources entry '{_shorten(source)}' names "
+                                        f"no file — cite the raw file, or say it in the page")
 
         # --- size ----------------------------------------------------------------------
         current_bytes = len(page.current.encode("utf-8"))
@@ -223,14 +268,14 @@ def _check_raw_only(wiki, findings, outgoing):
       - it is an attachment (not markdown: a photo, a PDF) that a wiki page or a raw
         capture links to or embeds — it was ingested together with that capture.
     """
-    raw_dir = wiki.root / "raw"
-    if not raw_dir.is_dir():
+    raw_files = wiki.raw_files
+    if not raw_files:
         return
-    raw_files = sorted(relative(wiki.root, path) for path in raw_dir.rglob("*")
-                       if path.is_file() and path.name.lower() not in JUNK_FILES)
 
-    covered = {page.slug for page in wiki.pages if page.category == "summaries"}
-    covered |= {source for page in wiki.pages for source in page.sources}
+    # A `sources:` entry covers the files it resolves to: by slug, by path (a cited folder
+    # covers everything in it), with or without a trailing note (see Wiki.resolve_source).
+    summary_slugs = {page.slug for page in wiki.pages if page.category == "summaries"}
+    cited = {target for page in wiki.pages for target in wiki.source_keys(page)}
 
     # Attachments: anything a wiki page or a raw markdown capture links to.
     captures = [rel for rel in raw_files if rel.lower().endswith(".md")]
@@ -241,7 +286,7 @@ def _check_raw_only(wiki, findings, outgoing):
     for rel in raw_files:
         slug = Path(rel).stem
         is_markdown = rel.lower().endswith(".md")
-        if slug in covered or (not is_markdown and rel in linked):
+        if slug in summary_slugs or rel in cited or (not is_markdown and rel in linked):
             continue
         shown = f"raw/{slug}" if is_markdown and rel.count("/") == 1 else rel
         findings.add("raw-only", f"{shown}: no summary page (fine if raw-only was intended)")
@@ -281,6 +326,7 @@ def _check_orphans(wiki, findings, outgoing):
             inbound.setdefault(target, set()).add(source)
 
     cited = {source for page in wiki.pages for source in page.sources}
+    cited |= {Path(key).stem for page in wiki.pages for key in wiki.source_keys(page)}
     for page in wiki.pages:
         if page.category == "summaries":
             if page.slug not in cited and not inbound.get(page.rel):
@@ -297,13 +343,16 @@ def _check_index(wiki, findings, outgoing):
     lines = read_text(index_file).split("\n")
     listed = outgoing.get("index.md", set())
 
-    long_lines = [(number, len(line)) for number, line in enumerate(lines, start=1)
-                  if len(line) > INDEX_LINE_MAX and line.lstrip().startswith(("-", "*"))]
+    catalog = _catalog_lines(lines)
+    long_lines = [(number, len(line)) for number, line in catalog if len(line) > INDEX_LINE_MAX]
     if long_lines:
         worst_line, worst_length = max(long_lines, key=lambda item: item[1])
         findings.add("index", f"index.md: {len(long_lines)} catalog line(s) over {INDEX_LINE_MAX} "
                               f"chars (longest: line {worst_line}, {worst_length} chars) — trim to "
                               f"one short clause")
+    elif not catalog and listed:
+        findings.add("index", "index.md: links found but no '- ' list or '| … |' table lines — "
+                              "line lengths not checked (unknown index format)")
 
     listed_summaries = [rel for rel in listed if rel.startswith("wiki/summaries/")]
     if listed_summaries:
@@ -322,6 +371,26 @@ def _check_index(wiki, findings, outgoing):
     if len(lines) > INDEX_SPLIT_LINES:
         findings.add("index", f"index.md has {len(lines)} lines — consider splitting into "
                               f"index/<category>.md")
+
+
+def _catalog_lines(lines):
+    """(line number, line) for each catalog entry of index.md: list items, and table rows
+    other than a table's header row and its |---| separator. Line numbers start at 1."""
+    separator = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
+    entries = []
+    for i, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith(("- ", "* ")):
+            entries.append((i + 1, line))
+        elif text.startswith("|") and not separator.match(text):
+            next_line = lines[i + 1].strip() if i + 1 < len(lines) else ""
+            if not separator.match(next_line):  # the row above a separator is the header
+                entries.append((i + 1, line))
+    return entries
+
+
+def _shorten(text, max_chars=60):
+    return text if len(text) <= max_chars else text[:max_chars - 1] + "…"
 
 
 def _check_log(wiki, findings):
@@ -370,6 +439,7 @@ def _print_report(wiki, findings, show_all):
 
     if not findings.by_category:
         print("clean — no issues")
+        _print_skips(findings)
         return
 
     def print_position(category):
@@ -386,3 +456,13 @@ def _print_report(wiki, findings, show_all):
 
     count = len(findings.by_category)
     print(f"\n{findings.total()} issue(s) in {plural(count, 'category', 'categories')}")
+    _print_skips(findings)
+
+
+def _print_skips(findings):
+    """How many findings `check_skip:` silenced, and which patterns matched nothing."""
+    if findings.skipped:
+        print(f"{plural(findings.skipped, 'finding')} skipped by check_skip")
+    for pattern, _regex in findings.patterns:
+        if pattern not in findings.used_patterns:
+            print(f"check_skip pattern matches nothing (remove it?): \"{pattern}\"")

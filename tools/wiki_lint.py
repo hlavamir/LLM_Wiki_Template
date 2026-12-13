@@ -9,6 +9,13 @@ For each changed page the output has up to three lists:
 
     same-source   pages drawing on a source that was ingested since the last lint.
                   These state facts from the same material — read them in full and compare.
+                  Pages pair when their `sources:` name the same raw file, however each
+                  spells it (slug, path, path with a note). A source counts as new when its
+                  summary changed since the last lint; one without a summary (a wiki that
+                  keeps none, or a raw file cited directly) when the raw file arrived since
+                  then (raw/ is never edited, so its modification date is its arrival), and
+                  a cited wiki page when its `modified` is that recent. A source that names
+                  no file at all ("Chat 2026-10-11") always counts as new.
     links-to      pages the changed page links to. Check what the linking lines claim
                   against that page's current state.
     mentioned-by  pages linking to the changed page. Check only their mentioning lines
@@ -19,6 +26,9 @@ yet, or with --all, every page is in scope.
 
 Usage:  wiki.py scope [--since YYYY-MM-DD | --all] [--excerpts]
 """
+
+import datetime as dt
+from pathlib import Path
 
 from wiki_common import Wiki
 
@@ -52,27 +62,29 @@ def run_scope(args):
         if resolved and resolved != source and resolved in wiki.by_rel:
             mentions.setdefault(resolved, []).append((source, line_number))
 
-    # Which pages draw on each raw source.
+    # Which pages draw on each source: keyed by the files a `sources:` entry resolves to,
+    # so a slug and a path to the same raw file pair up (Wiki.source_keys).
+    keys_by_page = {page.rel: wiki.source_keys(page) for page in wiki.pages}
     pages_by_source = {}
-    for page in wiki.pages:
-        for source in page.sources:
-            pages_by_source.setdefault(source, set()).add(page.rel)
+    for rel, keys in keys_by_page.items():
+        for key in keys:
+            pages_by_source.setdefault(key, set()).add(rel)
 
     # A page has "changed" when its `modified` date is on or after `since`.
     # (A page without `modified` sorts as '9999', i.e. always in scope.)
     changed = [page for page in wiki.pages
                if since is None or str(page.fm.get("modified", "9999")) >= since]
 
-    # Only sources ingested since the last lint are a reason to compare whole pages: their
-    # summaries changed too. Older shared sources were already linted when they arrived.
-    new_sources = {page.slug for page in changed if page.category == "summaries"} if since else None
+    # Only sources ingested since the last lint are a reason to compare whole pages.
+    # Older shared sources were already linted when they arrived.
+    new_sources = _new_sources(wiki, changed, since, pages_by_source) if since else None
 
     _print_header(wiki, since, changed)
 
     read_in_full, spot_check = set(), set()
     for page in sorted(changed, key=lambda page: page.rel):
         same_source = set()
-        for source in page.sources:
+        for source in keys_by_page[page.rel]:
             if new_sources is None or source in new_sources:
                 same_source |= pages_by_source.get(source, set())
         same_source.discard(page.rel)
@@ -108,6 +120,30 @@ def run_scope(args):
 # =============================================================================
 # Helpers
 # =============================================================================
+
+def _new_sources(wiki, changed, since, pages_by_source):
+    """The source keys that arrived since `since` (see the module docstring)."""
+    changed_summaries = {page.slug for page in changed if page.category == "summaries"}
+    all_summaries = {page.slug for page in wiki.pages if page.category == "summaries"}
+    new = set()
+    for key in pages_by_source:
+        path = wiki.root / key
+        stem = Path(key).stem
+        if stem in changed_summaries:
+            new.add(key)
+        elif stem in all_summaries:
+            continue  # its summary exists and hasn't changed: linted when it arrived
+        elif key in wiki.by_rel:  # a wiki page cited as a source
+            if str(wiki.by_rel[key].fm.get("modified", "9999")) >= since:
+                new.add(key)
+        elif path.is_file() or path.is_dir():
+            arrived = dt.date.fromtimestamp(path.stat().st_mtime).isoformat()
+            if arrived >= since:
+                new.add(key)
+        else:
+            new.add(key)  # names no file: no date to go by, so compare
+    return new
+
 
 def _date_of_last_lint(wiki):
     """The date of the newest `lint` log entry, or None when there has never been one."""

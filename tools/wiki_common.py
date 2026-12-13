@@ -4,6 +4,7 @@ The building blocks every wiki tool shares.
     Small helpers      die(), today(), read_text(), relative()
     Frontmatter        split_frontmatter(), parse_frontmatter(), read_schema_config()
     Pages              the Page class: one markdown file under wiki/
+    Sources            Wiki.resolve_source(): what a `sources:` entry names
     Links              find_links(): every wikilink and local markdown link in a text
     The wiki           the Wiki class: all pages, link resolution, the link graph, the log
     Secrets            find_secret(), redact_secrets()
@@ -20,6 +21,7 @@ from urllib.parse import unquote
 from wiki_settings import (
     FENCE_RE,
     INLINE_CODE_RE,
+    JUNK_FILES,
     LOG_ENTRY_RE,
     MDLINK_RE,
     SECRET_PATTERNS,
@@ -226,7 +228,7 @@ class Page:
 
     @property
     def sources(self):
-        """The raw-source slugs in `sources:`, always as a list."""
+        """The entries of `sources:` as written, always as a list (see Wiki.resolve_source)."""
         value = self.fm.get("sources", [])
         if isinstance(value, str):
             return [value] if value else []
@@ -276,6 +278,23 @@ def find_links(text):
             if is_url or target.startswith("#"):
                 continue
             yield "md", target, line_number
+
+
+def _source_candidates(entry):
+    """The ways to read one `sources:` entry, longest first: as written, then with each
+    trailing note in brackets removed. 'raw/x.pdf (dup: (1) is identical)' ->
+    ['raw/x.pdf (dup: (1) is identical)', 'raw/x.pdf']. The last one is the entry's core."""
+    candidates = [str(entry).strip()]
+    while candidates[-1].endswith(")"):
+        text, depth = candidates[-1], 0
+        for i in range(len(text) - 1, -1, -1):  # find the bracket that opens the last note
+            depth += {")": 1, "(": -1}.get(text[i], 0)
+            if depth == 0:
+                break
+        if depth != 0 or i == 0 or not text[i - 1].isspace():
+            break  # unbalanced, or part of a name like 'scan(1)'
+        candidates.append(text[:i].rstrip())
+    return candidates
 
 
 # =============================================================================
@@ -338,6 +357,82 @@ class Wiki:
 
         for candidates in self.by_name.values():
             candidates.sort(key=preference)
+
+        # --- raw/, for resolving `sources:` entries ------------------------------------
+        #   raw_files            every file under raw/ (junk files excluded), relative paths
+        #   raw_by_stem['acme']  -> ['raw/acme.md', 'raw/acme.pdf']
+        raw_dir = self.root / "raw"
+        self.raw_files = sorted(
+            relative(self.root, path) for path in raw_dir.rglob("*")
+            if path.is_file() and path.name.lower() not in JUNK_FILES) if raw_dir.is_dir() else []
+        self.raw_by_stem = {}
+        for rel in self.raw_files:
+            self.raw_by_stem.setdefault(Path(rel).stem, []).append(rel)
+        self._source_cache = {}
+
+    # -------------------------------------------------------------------------------------
+    # Sources
+    # -------------------------------------------------------------------------------------
+
+    def resolve_source(self, entry):
+        """What one `sources:` entry names. Returns (status, targets).
+
+        An entry can be written three ways, each optionally followed by a note in brackets:
+            acme-call-2026-10-20                     a slug: the raw file(s) with that name
+            raw/2022/Vonovia/231019 Abrechnung.pdf   a path from the wiki root (or from raw/);
+                                                     a folder stands for every file in it
+            raw/2022/Vonovia/x.pdf (page 2 only)     the note is ignored when the path alone exists
+
+        status   'found'    targets = the relative paths it names (raw files, or a wiki page)
+                 'missing'  it looks like a slug or a path, but nothing is there
+                 'text'     a description ("Chat 2026-10-11"), not a file name at all
+        """
+        if entry not in self._source_cache:
+            self._source_cache[entry] = self._resolve_source(entry)
+        return self._source_cache[entry]
+
+    def _resolve_source(self, entry):
+        candidates = _source_candidates(entry)
+        for candidate in candidates:
+            targets = self._source_targets(candidate)
+            if targets:
+                return "found", targets
+        core = candidates[-1]
+        looks_like_file = (core.startswith(("raw/", "wiki/")) or " " not in core
+                           or re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", core))
+        return ("missing" if looks_like_file else "text"), set()
+
+    def _source_targets(self, candidate):
+        """The files one candidate spelling of a source names (empty set: none)."""
+        name = candidate.replace("\\", "/")
+        while name.startswith("./"):
+            name = name[2:]
+        if not name:
+            return set()
+        if "/" not in name:  # a slug, or a bare file name in raw/
+            return set(self.raw_by_stem.get(name, [])) | {
+                rel for rel in self.raw_files if Path(rel).name == name}
+        for base in (self.root, self.root / "raw"):
+            path = base / name.lstrip("/")
+            try:
+                rel = relative(self.root, path.resolve())
+            except (ValueError, OSError):
+                continue  # outside the wiki
+            if path.is_file():
+                return {rel}
+            if path.is_dir():
+                prefix = rel.rstrip("/") + "/"
+                return {raw for raw in self.raw_files if raw.startswith(prefix)} or {rel}
+        return set()
+
+    def source_keys(self, page):
+        """Everything a page's `sources:` names, as comparable keys: the files it resolves
+        to, and for descriptions or missing files the entry itself (its note removed)."""
+        keys = set()
+        for entry in page.sources:
+            status, targets = self.resolve_source(entry)
+            keys |= targets if status == "found" else {_source_candidates(entry)[-1]}
+        return keys
 
     # -------------------------------------------------------------------------------------
     # Links
