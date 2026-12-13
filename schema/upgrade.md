@@ -10,7 +10,7 @@ As in `schema/first-run.md`'s "How to talk during setup": plain words, short mes
 
 ## 1. Identify
 
-1. Read `<wiki>/AGENTS.md`'s frontmatter: `schema_version` (missing → `1.0.0`) and `mode`. No `AGENTS.md`, or one still holding `{{…}}` placeholders → this isn't a set-up wiki; stop and say so.
+1. **Find the wiki's schema file** — `<schema>` below: normally `AGENTS.md`. Wikis set up before the `AGENTS.md`/`CLAUDE.md` split keep it in `CLAUDE.md` (or `SCHEMA.md`): the file that spells out the wiki's conventions, not a one-line pointer. Read its frontmatter: `schema_version` (missing → `1.0.0`; a wiki that copied pieces of the template by hand usually says so in its text — count those as already there) and `mode` (missing → `solo`). Fields an old wiki lacks (`project`, owner fields, `repo_path`, `python`, `created`) → propose values from what you can see (git user, the schema's heading, the oldest log entry) and show them in the plan; ask only what you can't propose. No schema file, or one still holding `{{…}}` placeholders → this isn't a set-up wiki; stop and say so.
 2. The target is `<tpl>/AGENTS.md`'s `schema_version` (personal wikis: `<tpl>/personal-template/AGENTS.md`'s). Equal → tell the user the wiki is current, delete `<tpl>`, stop.
 3. **`mode: personal`** → this wiki takes its schema from its shared wiki (path in `wiki-shared-link.md`), not from GitHub. Compare `<shared>/personal-template/AGENTS.md`'s `schema_version` with the target:
    - shared is behind → the shared wiki must be upgraded first: tell the user to run this same update prompt in a session in the shared wiki's folder (or ask whoever looks after it), then say `pull` here. Stop.
@@ -22,44 +22,48 @@ As in `schema/first-run.md`'s "How to talk during setup": plain words, short mes
 Read diffs, not whole files twice (rule 11).
 
 - **Release notes:** the "Schema versioning" line in `<tpl>/AGENTS.md`'s Notes names what each version brought; take every entry after the wiki's version. `git -C <tpl> log --oneline` adds detail when a line is too terse.
-- **Diff** `<wiki>/AGENTS.md` against `<tpl>/AGENTS.md` as first-run would have pruned it for this wiki's mode (template-only sections and the `TEMPLATE FILE` comment gone, the other mode's marker spans gone, markers removed) — otherwise every marker shows up as a difference. Then diff `schema/lock.md`, `lint.md`, `maintain.md` (and `shared.md` for a shared wiki), `tools/`, `CLAUDE.md` and, for a shared wiki, `personal-template/`.
+- **Diff** `<schema>` against `<tpl>/AGENTS.md` as first-run would have pruned it for this wiki's mode (template-only sections and the `TEMPLATE FILE` comment gone, the other mode's marker spans gone, markers removed) — otherwise every marker shows up as a difference. Then diff `schema/lock.md`, `lint.md`, `maintain.md` (and `shared.md` for a shared wiki), `tools/`, `CLAUDE.md` and, for a shared wiki, `personal-template/`.
+- **A schema written by hand** (structure, headings and rule numbers unlike the template's — typically pre-`1.1.0`) makes a line diff pure noise. Instead walk the release notes and the template's section headings, and for each topic find the wiki's counterpart (`rg` its key terms in `<schema>`); read in full only the sections where the two differ.
 - **Sort every difference into one of three piles:**
   - **Local** — in the wiki, not in the template: frontmatter values, **About this wiki**, sections or rules the owner added, wording they changed, a rule they deleted. These stay.
   - **Machinery** — `tools/`, fixes, clarified wording, token savings that change nothing the user notices. Taken without asking, unless it collides with something local.
-  - **Features** — anything that changes what the agent does or what people see: a new or changed standing command or rule, a page or log convention, a frontmatter field, a new folder, a changed default. Each is a decision (step 3).
+  - **Features** — anything that changes what the agent does or what people see: a new or changed standing command or rule, a page or log convention, a frontmatter field, a new folder, a changed default. Each is a decision (step 3). In doubt: would the user notice the difference in what the agent says, asks or writes? Yes → feature.
 
 ## 3. Decide — ask only what the wiki hasn't answered
 
 For each feature, look for an earlier decision first, cheapest first:
 
-1. **`## Local decisions`** at the end of `<wiki>/AGENTS.md` — what earlier upgrades recorded as kept or declined.
-2. **The wiki's own rules** — a rule it added that replaces or contradicts the feature, or a template section it deleted or rewrote (a wiki that dropped "Offer to capture" doesn't want a stronger version of it).
-3. **Its records** — `rg` the feature's key terms in `wiki-maintenance.md`, `log/` and `wiki/concepts/` (a page recording "we read it in Obsidian only" settles a link question). Search; don't read files whole.
+1. **`## Local decisions`** at the end of `<schema>` — what earlier upgrades recorded as kept or declined. Older wikis may record the same thing in prose ("deliberately not adopted: …"); that counts too.
+2. **The wiki's own rules** — a rule it added that replaces or contradicts the feature, or a template section it deleted or rewrote (a wiki that dropped "Offer to capture" doesn't want a stronger version of it). How the wiki is actually used counts too: a solo wiki whose history and log show two people editing needs the shared-mode wording of rule 12 (history names whoever drives the session), not `owner_name` on every entry. A behaviour the wiki adopted by hand from an older template is a decision for that behaviour, not against its successor — ask about the successor.
+3. **Its records** — `rg` the feature's key terms in `wiki-maintenance.md`, `log/` and `wiki/concepts/` (a page recording "we read it in Obsidian only" settles a link question). Search; don't read files whole. Search in every language the wiki is written in — a decision in a German log entry won't match English key terms.
 
 Then:
 
 - **Decided** → follow it; name it in the plan in half a line ("kept your own lint rule").
 - **Not decided, optional** → ask, one feature per question: what it changes for them in one plain sentence, your recommendation (usually: take it), and the alternative (keep things as they are).
-- **Not optional** — other parts depend on it (a log format the tools read, a frontmatter field `check` requires) → don't ask whether; say it comes with the update, and ask only *how* if there's a real choice.
+- **Not optional** — other parts depend on it (a log format the tools read) → don't ask whether; say it comes with the update, and ask only *how* if there's a real choice.
+- **Decided against something `check` expects** (its own folders instead of `summaries/`, no `type:`, its own frontmatter names) → the wiki's decision wins. Record it in `## Local decisions` with the words *not a Maintain task*, so `maintain` leaves those findings alone instead of undoing the choice; if a renamed field is all that stands between the wiki and the template's form, offer the rename (a one-time Maintain task) as the recommendation.
 
 Never ask about machinery, wording or fixes. Group closely related features into one question rather than asking three times.
 
 ## 4. Plan, confirm, apply
 
-1. **Show the plan** in a few plain lines: what's new for them, what stays as they had it (and why, in half a line each), what they declined. Ask once for the go-ahead; nothing is written before it.
-2. **Lock** `<wiki>` (op `maintain`; old tools or no Python → `schema/lock.md`, read from `<tpl>`) and hold it to the end.
-3. **Back up** `AGENTS.md`, `CLAUDE.md`, `schema/`, `tools/` (and `personal-template/`): a git wiki with a clean working tree needs nothing more; otherwise copy them into a folder outside the wiki, tell the user where, and that they can delete it once they're happy.
-4. **Rebuild `AGENTS.md`:** start from `<tpl>/AGENTS.md`; refill it from the wiki's current values (`project`, `mode`, owner fields, `repo_path`, `link_style`, `python`, `created`, **About this wiki**); prune it as `schema/first-run.md` step 5 does for this mode; carry over every local section, rule and deliberate wording; leave out what the user declined (or keep their old wording for it). Set `schema_version` to the target and `modified` to today. Add or extend **`## Local decisions`** at the end: one line per feature asked about or settled from the wiki's records, e.g. `- 2026-12-13 1.3.1: declined offer-to-capture (rule 8)`. Keep it terse — every session reads it.
-5. **Copy machinery:** `schema/lock.md`, `lint.md`, `maintain.md` (and `shared.md` for a shared wiki) over the wiki's copies — merging, not overwriting, where the wiki changed them on purpose; never `first-run.md` or `upgrade.md`. Every `tools/*.py` over the wiki's; delete wiki `tools/*.py` files the template no longer has; leave other files in `tools/` alone. `CLAUDE.md` → the template's pointer, keeping any lines the wiki added.
+1. **Show the plan** in plain lines: what's new for them, what stays as they had it, what they declined. Many settled points → one line per group ("kept your folders, link style and source paths, as decided in August"), not one per point. Ask once for the go-ahead; nothing is written before it.
+2. **Lock** `<wiki>` (op `maintain`) and hold it to the end. A wiki without current tools → run the template's copy against it: `<python> <tpl>/tools/wiki.py --root <wiki> lock acquire …`; no Python → `<tpl>/schema/lock.md`.
+3. **Back up** `<schema>`, `CLAUDE.md`, `schema/`, `tools/` (and `personal-template/`): a git wiki with a clean working tree needs nothing more; otherwise copy them into a folder outside the wiki, tell the user where, and that they can delete it once they're happy.
+4. **Rebuild the schema:** start from `<tpl>/AGENTS.md`; refill it from the wiki's current values (`project`, `mode`, owner fields, `repo_path`, `link_style`, `python`, `created`, **About this wiki**); prune it as `schema/first-run.md` step 5 does for this mode; carry over every local section, rule and deliberate wording; leave out what the user declined (or keep their old wording for it). The template's standing rules keep their numbers — the modules cite them ("rule 2"); a wiki rule saying the same as a template rule merges into it (keeping any stricter local detail), and the wiki's other rules are appended after the template's. Keep it lean: don't carry over wiki text the template now says, and don't restate a rule in two places — every session reads this file. It becomes `<wiki>/AGENTS.md` with `CLAUDE.md` as the template's pointer — unless the wiki decided to keep a single `CLAUDE.md` (then rebuild into that file, and don't create `AGENTS.md`); moving an old `CLAUDE.md` schema is otherwise a feature question with "move" recommended. Set `schema_version` to the target and `modified` to today. Add or extend **`## Local decisions`** at the end: one line per feature asked about or settled from the wiki's records, e.g. `- 2026-12-13 1.3.1: declined offer-to-capture (rule 8)`. Keep it terse — every session reads it.
+5. **Copy machinery:** `schema/lock.md`, `lint.md`, `maintain.md` (and `shared.md` for a shared wiki) over the wiki's copies — merging, not overwriting, where the wiki changed them on purpose; never `first-run.md` or `upgrade.md`. Every `tools/*.py` over the wiki's; delete wiki `tools/*.py` files the template no longer has; leave other files in `tools/` alone. `CLAUDE.md` → the template's pointer, keeping any lines the wiki added — only when the schema now lives in `AGENTS.md`; a wiki whose schema *is* `CLAUDE.md` keeps the file rebuilt in step 4. A git wiki gets the template's `.gitignore` lines it lacks (Python's `__pycache__/`).
 6. **Shared wiki:** replace `personal-template/` with the template's, filled as first-run step 6 does (`{{PROJECT_NAME}}`, `{{PROJECT_ONE_LINE}}`, `{{wikilinks|markdown}}` from this wiki; other placeholders left). Carry over rules the team added to the old `personal-template/AGENTS.md` and the decisions above that apply to personal wikis too. Its new `schema_version` is what makes every personal wiki update on its next `pull`.
-7. **Python:** find `<python>` as `AGENTS.md`'s Tools section says; solo wikis update `python:` if it changed.
-8. **Log and release:** `<python> tools/wiki.py log maintain "schema <old> → <new>"`, release the lock, delete `<tpl>`.
+7. **Python:** find `<python>` as the rebuilt schema's Tools section says; solo wikis update `python:` if it changed.
+8. **Legacy log:** a `log.md` at the root (pre-`1.2.0`) → `<python> tools/wiki.py migrate-log` now: it is mechanical, keeps the old file as `log/legacy-log.md`, and without it `recent` and Lint's `scope` can't see the wiki's history.
+9. **Other files that restate the old rules** — the intro of `wiki-maintenance.md`, a setup or how-to page, links to the old `log.md` — reword them to match, or point them at the schema. Content to-dos already in `wiki-maintenance.md` stay where they are.
+10. **Log and release:** `<python> tools/wiki.py log maintain "schema <old> → <new>"`, release the lock, delete `<tpl>`.
 
 Pages are not rewritten: each keeps its `schema_version` until its next real edit (Notes in `AGENTS.md`).
 
 ## 5. Bring the pages in line
 
-Run `<python> tools/wiki.py check`. Findings are expected when the new version changed page, index or log conventions — they are Maintain's job, not this run's. Older wikis have version-specific migrations: from `1.1.0` or older, Maintain starts with `migrate-log` (see "Upgrading" in `schema/maintain.md`). Offer to run **`maintain`** now; on a big wiki say it may take a few runs, cheapest tasks first.
+Run `<python> tools/wiki.py check`. Findings are expected when the new version changed page or index conventions — they are Maintain's job, not this run's. Findings that `## Local decisions` marks as intended will keep showing up; Maintain skips them. Mention both kinds in the report in one line each, with rough counts, so a long `check` list doesn't look like breakage. Offer to run **`maintain`** now; on a big wiki say it may take a few runs, cheapest tasks first.
 
 ## 6. Report — one short message
 
