@@ -1,5 +1,5 @@
 ---
-schema_version: "1.3.3"             # version of THIS schema; stamped into each page's `schema_version` on every edit; Pull keeps it in step with the shared wiki's personal-template
+schema_version: "1.4.0"             # version of THIS schema; stamped into each page's `schema_version` on every edit; Pull keeps it in step with the shared wiki's personal-template
 project: "{{PROJECT_NAME}}"        # filled when the shared wiki installed this template — fixed: the shared wiki's project
 mode: "personal"
 owner_name: "{{FULL_NAME}}"         # asked at first run — 'Lastname Firstname'
@@ -82,7 +82,7 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
   ---
   ```
   A new page gets `default_public` unless the user says otherwise. Every content edit bumps `modified`, refreshes `schema_version` and appends a `history` entry (24-hour time, full name surname-first — `owner_name`, or see rule 12). Never rewrite or reorder past entries; the one exception is compaction: past 20 entries, Maintain folds the oldest into a single `"YYYY-MM-DD..YYYY-MM-DD N edits (Name A, Name B)"` entry. Pages that predate a field get no backfilled value. A verbatim Push/Pull copy keeps the source's `history` and `schema_version` — only a content change, including a reconciliation, is an edit.
-- **Page shape — current state first.** After the frontmatter: `# Title`, then what is true *now*. Then, only when non-empty: `## Open questions` and `## History` — one line per superseded fact, e.g. `- 2026-07-14 → 2026-08-05: capture ran every frame; now on demand (src-slug)`. Limits: about **8 KB above `## History`** (split beyond that) and **4 KB of History** (condense).
+- **Page shape — current state first.** After the frontmatter: `# Title`, a one-line summary as a quote (`> …`), then what is true *now*. Then, only when non-empty: `## Open questions` and `## History` — one line per superseded fact, e.g. `- 2026-07-14 → 2026-08-05: capture ran every frame; now on demand (src-slug)`. Limits: about **8 KB above `## History`** (split beyond that) and **4 KB of History** (condense).
 - **Project terms.** A page about something the project named itself (a feature's nickname, a label for a group of assets, a code word) also carries:
   ```yaml
   term: "MockMOT"                    # the current name, written the way the project writes it
@@ -94,6 +94,8 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
 - **Links** follow `link_style`: `wikilinks` → `[[slug]]`; `markdown` → relative links with extension, `[Acme](../parties/acme.md)`. Never mix.
 - **Slugs:** lowercase, hyphenated, no spaces. **Use the shared wiki's path for the same topic** — Push/Pull pair pages by identical relative path, so a page filed elsewhere is never compared.
 - **Citations:** cite the raw slug a claim comes from.
+- **Frozen pages:** a record that must stay as it was carries `frozen: true` — no size, superseded or History edits; only broken links are repaired.
+- **Machine-specific notes** (local paths, this computer's setup) belong here as `public: false` pages, never in the shared wiki.
 - **No manual line-wrapping:** one line per paragraph; viewers soft-wrap.
 
 ## Standing rules
@@ -108,7 +110,7 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
 8. **Offer to capture.** At the end of a session that produced durable knowledge, offer in one line to save and ingest the chat. **"ingest"** runs Ingest on the current conversation, no confirmation needed.
 9. **Standing commands.** **"lint"** → `schema/lint.md`; **"maintain"** → `schema/maintain.md`; **"push"**, **"pull"**, **"sync"**, **"fetch news"** → `schema/sync.md`. Each starts immediately; read its module first. Lint (facts) and Maintain (structure) stay separate.
 10. **Lock before writing, not before thinking.** Every write — Ingest, Query write-back, Lint, Maintain, Push, Pull, first run — holds `wiki.lock` on the wiki it writes to (Push: the shared one). Research and drafting happen unlocked. Single-item writes lock right around their file writes; Lint, Maintain, Push and Pull hold it for the whole run. Always release, including on failure. Details: `schema/lock.md`.
-11. **Spend tokens like they cost money.** Search before you read and read only what matters; skip `## History` unless the question is about the past. Targeted edits, never full rewrites. Copy files and transcripts with commands or tools; never re-type content you can copy. Don't re-read what you just wrote. Hand bulk reading (many-page Queries, Lint comparisons, reconciliation diffs, fetch news) to a sub-agent on a smaller model when your tool can spawn one; keep its conclusions, keep writes in the main session. Leave mechanical checks to `tools/wiki.py`.
+11. **Spend tokens like they cost money.** Search before you read and read only what matters; skip `## History` unless the question is about the past. Targeted edits, never full rewrites. Copy files and transcripts with commands or tools; never re-type content you can copy. Don't re-read what you just wrote. Leave mechanical checks to `tools/wiki.py`. **Orchestrator and workers:** when your tool can spawn sub-agents, the main session is the *orchestrator* — it talks with the user, decides and makes every write — and bounded jobs (many-page Queries, Lint comparisons, reconciliation diffs, fetch news) go to *workers*, fresh sub-agents on a smaller model. Brief a worker fully (it knows nothing of the conversation), take back conclusions and page paths, and check its result before relying on it.
 12. **Know who you're chatting with.** Every `history` entry needs a real "Lastname Firstname". `owner_name` or a name established earlier in the session is enough; if someone else may be at the keyboard, ask — never write "user" or "unknown".
 
 ## Tools
@@ -139,6 +141,8 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
 3. **Update** the affected `parties/`, `entities/`, `concepts/` pages with targeted edits (superseded facts to `## History`); cross-link. A source that coins, renames, narrows or splits a project term → set or update the term fields.
 4. **Index** each new non-summary page with one line; any term field changed → run `glossary`; **log** it: `log ingest "<title>" --link <summary link>`.
 
+**Record a change (no source to capture).** When the project itself changes — code, a decision taken here — update the affected pages directly, citing the commit or the decision's date in place of a raw slug, then log it.
+
 ### Query (answer a question)
 1. **Search first** (`rg -il "<term>" wiki`, or a configured search tool); open `index.md` only to browse or when search finds nothing. Project jargon, or a word search can't find → `rg -i "<word>" glossary.md`: it maps old names to the page that holds them now.
 2. Read the matching pages' current state; many pages → delegate the reading (rule 11).
@@ -159,7 +163,8 @@ You're reading this inside a shared wiki's `personal-template/` folder, so nobod
 
 ## Notes
 
+- **Your own commands:** a procedure this wiki repeats becomes a module `schema/<name>.md` plus one line under Operations naming its trigger words.
 - **One wiki ↔ one project**, fixed. A second project means a second personal wiki.
-- **Schema versioning** (semver) is kept in step with the shared wiki's `personal-template/AGENTS.md` by Pull. `1.2.0` added the token-budget conventions (one-line monthly logs, short index, search-first Query, incremental Lint, `tools/wiki.py`, `## History`, history compaction, on-demand modules); `1.2.1` made `python:` a hint with a fallback and split `tools/` into one file per operation; `1.2.2` made setup a plain-language, one-question-at-a-time wizard; `1.3.0` added the project-term glossary (`term`/`definition`/`aliases`/`coined` fields, generated `glossary.md`, no migration needed); `1.3.2` `check` no longer lists raw files a page cites or links to as raw-only; `1.3.3` Maintain skips findings that `## Local decisions` marks as intended; upgrading a 1.1.0 personal wiki is described in the shared wiki's `personal-template/README.md`.
+- **Schema versioning** (semver) is kept in step with the shared wiki's `personal-template/AGENTS.md` by Pull. `1.2.0` added the token-budget conventions (one-line monthly logs, short index, search-first Query, incremental Lint, `tools/wiki.py`, `## History`, history compaction, on-demand modules); `1.2.1` made `python:` a hint with a fallback and split `tools/` into one file per operation; `1.2.2` made setup a plain-language, one-question-at-a-time wizard; `1.3.0` added the project-term glossary (`term`/`definition`/`aliases`/`coined` fields, generated `glossary.md`, no migration needed); `1.3.2` `check` no longer lists raw files a page cites or links to as raw-only; `1.3.3` Maintain skips findings that `## Local decisions` marks as intended; `1.4.0` a one-line `> summary` under each title, `frozen: true` pages, machine-specific notes kept private, "record a change", the orchestrator/worker split, your own commands; upgrading a 1.1.0 personal wiki is described in the shared wiki's `personal-template/README.md`.
 - **`AGENTS.md` is the single source of truth**; Claude Code reads it through the one-line `CLAUDE.md` pointer. Put your own additions here, not in `schema/` or `tools/`, which Pull replaces.
 - **Keep this file and the shared wiki's `AGENTS.md` structurally parallel.**

@@ -10,13 +10,13 @@ Pick **one** of the two options below — both land in the same first-run wizard
 
 ### Option A: ask your agent
 
-Create an empty folder, start an agent session there (Claude Code, Codex CLI, etc.), and send:
+Create an empty folder — or open your **code repository**, if the wiki is about that project — start an agent session there (Claude Code, Codex CLI, etc.), and send:
 
 ```
 Set up a new LLM wiki in this folder from https://github.com/hlavamir/LLM_Wiki_Template
 ```
 
-The agent downloads the template into the folder and starts the setup wizard right away. Pasting just the link works too, but then most agents first ask whether you want it set up.
+The agent downloads the template into the folder and starts the setup wizard right away. In a code repository it puts the wiki into a folder beside the code — `docs/` unless that would clash with something already there — so you get `docs/wiki/`, `docs/raw/`, `docs/tools/` and so on, versioned with the code. Pasting just the link works too, but then most agents first ask whether you want it set up.
 
 ### Option B: copy the files
 
@@ -26,10 +26,11 @@ Copy everything in this repo except `README.md`, `LICENSE` and `.git` — [AGENT
 
 ### What the wizard asks
 
-Whichever option you pick, the agent opens with a two-line explanation of what the wiki does, then asks a few questions one at a time — in Claude Code as clickable choices, with its own proposals already filled in: **your name** (for marking your edits) and **what to call you**, **what the wiki is about**, **just you, or your team**, **how you'll read it** (Obsidian, GitHub/browser, or both), and — solo only — **whether it's about a code project** on your computer that it may read. It ends with a short "here's what to try first", without technical detail.
+Whichever option you pick, the agent opens with a two-line explanation of what the wiki does, then asks a few questions one at a time — in Claude Code as clickable choices, with its own proposals already filled in: **your name** (for marking your edits) and **what to call you**, **what the wiki is about**, **just you, or your team**, **how you'll read it** (Obsidian, GitHub/browser, or both), — solo only — **whether it's about a code project** on your computer that it may read, **whether to keep a task list**, and **whether to offer saving your conversations**. Before asking, it checks quietly whether the folder is under version control (git, Plastic SCM, Mercurial, Subversion, Perforce) and adapts the questions. It ends with a short "here's what to try first", without technical detail.
 
 - **Just me** → one local wiki, nothing more to set up.
-- **Several people** → the folder you're in becomes a **shared wiki**, so it must sit on storage everyone can reach and that syncs (Google Shared Drive, OneDrive, Dropbox, …). The wizard also installs [`personal-template/`](personal-template/) into it. Each person — you included — then creates their own **personal wiki** in a separate local folder by pointing an agent at `personal-template/AGENTS.md` (steps in [`personal-template/README.md`](personal-template/README.md)). Personal wikis exchange knowledge with the shared one through `push`, `pull` and `sync`, so people work privately and publish what's ready.
+- **Inside version control** (a code repository) → one wiki, for you or for everyone working on the repository. Version control keeps everyone's copy in step, so there's no shared drive and nothing more to set up; machine-specific notes go into `*.local.md` files that version control ignores.
+- **Several people, no version control** → the folder you're in becomes a **shared wiki**, so it must sit on storage everyone can reach and that syncs (Google Shared Drive, OneDrive, Dropbox, …). The wizard also installs [`personal-template/`](personal-template/) into it. Each person — you included — then creates their own **personal wiki** in a separate local folder by pointing an agent at `personal-template/AGENTS.md` (steps in [`personal-template/README.md`](personal-template/README.md)). Personal wikis exchange knowledge with the shared one through `push`, `pull` and `sync`, so people work privately and publish what's ready.
 
 ## Commands
 
@@ -51,7 +52,17 @@ Once a wiki is set up you mostly just talk to the agent. A few words are **stand
 - **Project words get a glossary.** When a source coins a name for something (a feature's nickname, a label for a group of assets) or renames one, the agent records it on that thing's page — current name, one-line definition, every earlier name — and regenerates `glossary.md`, an A–Z list where old names point to the current page. Ask about "the Mock MOT" months after it was renamed and the agent still finds it.
 - **The agent offers to capture.** At the end of a session that produced something worth keeping, it offers — in one line — to save and ingest the chat. Saying `ingest` is the shortcut.
 - **Writes take a lock.** Every command that writes holds `wiki.lock` while it does, so two agents can't write at once; `lint`, `maintain`, `push` and `pull` hold it for the whole run. On synced storage the lock is advisory (sync lag), as `AGENTS.md` explains.
+- **Code changes are recorded too.** When the project itself changes (code, a decision you make in the chat), the agent updates the affected pages directly, in the same commit, without needing a source document.
+- **Optional task list.** If you said yes at setup, `tasks/` holds ideas, open, in-progress and closed items (numbered, labelled `[Fix]`, `[Feature]` or `[Chore]`). Say things like *"add a task: …"*, *"what's open?"*, *"start #7"*, *"close #7"*. The rules are in `schema/tasks.md`.
 - **No scheduled checks.** The agent may casually ask at a natural point whether you'd like it to `fetch news`, but it won't set up automatic polling unless you ask.
+
+### Adding your own commands
+
+Anything your wiki does repeatedly — a release checklist, a weekly report, an export to another tool — can become a command of its own. Tell the agent, for example: *"Make 'publish latest' a command that builds the app, updates the website page and logs the release."* It writes the steps into a module `schema/<name>.md` and adds one line under Operations in `AGENTS.md` with the trigger words; from then on saying them runs it. The module is read only when the command runs, so it costs nothing the rest of the time.
+
+### Orchestrator and workers
+
+If your agent can start sub-agents (Claude Code can), the wiki is written for the **orchestrator–workers** pattern: run the main session on your strongest model (say Opus) as the **orchestrator** — it talks with you, decides, and makes every write to the wiki — and let it hand bounded jobs to **workers**, fresh sub-agents on a cheaper model (say Sonnet): reading many pages for a question, Lint comparisons, a first draft of a summary, building one task-list item. Each worker gets a full brief, since it hasn't seen your conversation; the orchestrator takes back its conclusions and checks them. You get the strong model's judgment where it matters and cheaper tokens for the bulk.
 
 ### Where each command works
 
@@ -97,8 +108,12 @@ The gist describes the pattern; this repo is a distributable schema built on top
 | **First-run bootstrap wizard** | Scaffolds all folders and files automatically, then asks four setup questions (who you are, project name/description, solo vs. shared, Obsidian vs GitHub vs both) before doing anything else. | Turns the pattern from "a description to implement" into a template you can copy and run. |
 | **Shared mode** (`mode: shared`) + **`personal-template/`** | Optional multi-person setup: a synced shared wiki plus one personal wiki per person, bootstrapped from `personal-template/`. Personal wikis `push` / `pull` / `sync` / `fetch news` against the shared one, with page pairing by path, a `public:` flag per page, and schema updates that propagate to every personal wiki on its next pull. | Lets a team build one knowledge base on a shared drive without everyone editing the same files at once. |
 | **Identity & per-page `history`** | The wizard asks who you are; every page, solo or shared, carries an append-only `history` of `"YYYY-MM-DD HH:MM Lastname Firstname"` edits (in shared mode the agent also asks rather than guesses who is driving a write). | Makes edits attributable, and means any solo wiki can later become a shared one without rewriting its pages. |
-| **Schema versioning** (`schema_version`, currently `1.3.3`) | The schema file carries a semantic version; every page records the version that was active at its last edit. | Shows which pages were written under which schema, so a schema change can be rolled out to the pages that predate it. |
+| **Schema versioning** (`schema_version`, currently `1.4.0`) | The schema file carries a semantic version; every page records the version that was active at its last edit. | Shows which pages were written under which schema, so a schema change can be rolled out to the pages that predate it. |
 | **Update prompt** (`schema/upgrade.md`) | A copy-paste prompt brings an existing wiki of any version up to the latest template: fixes and tooling go in silently, new behaviour is adopted only where the wiki's own records show the owner wants it or they say so, and their answers are kept in `## Local decisions`. | Wikis keep improving with the template without losing their owners' customizations or re-asking settled questions. |
+| **Version control** (`vcs:`, `1.4.0`) | Set up inside a code repository, the wiki lives beside the code (`docs/`), is shared through git, Plastic SCM or any other version control, and keeps machine-specific notes in ignored `*.local.md` files. | Most project wikis belong to a codebase; version control already does the syncing a shared drive would. |
+| **Task list** (`tasks/`, optional) | Ideas → opened → in progress → closed, as plain pages with numbered, labelled items the agent adds, orders and moves. | Two real project wikis grew the same task flow by hand; now it's one question at setup. |
+| **Orchestrator and workers** | The main session decides and writes; bounded jobs go to sub-agents on a cheaper model, briefed fully and checked afterwards. | Strong-model judgment where it matters, cheap tokens for bulk reading. |
+| **Your own commands** | A repeated procedure becomes `schema/<name>.md` plus a trigger line in `AGENTS.md`. | Project-specific routines (releases, reports) get the same one-word convenience as `ingest`. |
 | **Solo/shared pruning** | The one `AGENTS.md` carries both modes; at first run the agent deletes the parts that don't apply to the chosen mode. | A solo wiki doesn't carry the multi-person rules around, yet one template serves both. |
 | **Bootstrap from a link** | Paste this repo's GitHub URL into an agent session in an empty folder; the agent fetches `AGENTS.md`/`CLAUDE.md` itself and runs the same wizard — no manual file copy needed. | Gets a new wiki running in one pasted link instead of a download-and-copy step. |
 | **`link_style` (wikilinks vs. markdown)** | A single frontmatter setting that switches every cross-link between Obsidian-style `[[wikilinks]]` and relative markdown links, decided once at setup. | Makes the same schema work whether the wiki is read in Obsidian, on GitHub, or both. |
